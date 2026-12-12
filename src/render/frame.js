@@ -50,7 +50,7 @@ function render(now){
  const ship=[10000,0,10000];
  sceneUniforms(main,vp,e,sun,ship);
  if(!reuse){
- drawShore(main);
+ drawShore(main,vp);
  drawBridgeRails(main,e);
  if(Math.hypot(e[0]-dockOrigin[0],e[1],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
  drawLandscapeCards(vp,e,false);
