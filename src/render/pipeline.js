@@ -34,6 +34,7 @@ function sceneUniforms(p,vp,eye,sun,ship,bake=0,lighting=photoLights){
     i1(p,'photoTone',1);i1(p,'satelliteMap',0);i1(p,'bankProfile',1);i1(p,'campusAtlas',15);
     i1(p,'reflectedSky',11);i1(p,'mirrorMap',13);i1(p,'mirrorPass',0);i1(p,'mirrorAvailable',0);
     i1(p,'materials',2);
+    gl.uniform1fv(u(p,'photoLayers[0]'),photoLayers);
     i1(p,'isShip',0);
     i1(p,'baking',bake);
     for(const [i,k] of ['shadowWorld','shadowShip','ambientMap','shoreA','shoreB'].entries())i1(p,k,3+i);

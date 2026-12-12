@@ -22,6 +22,8 @@ uniform highp samplerCube reflectedSky;
 uniform int bakedPenumbra,stoneFinish,riserBounce,directionalLight,groundFinish;
 const vec2 lightingAtlasSize=vec2(1536.,768.);
 const float PI=3.14159265;
+ uniform float photoLayers[5];
+ float photoLayer(int slot,float fallback){return photoLayers[slot]<0.?fallback:photoLayers[slot];}
 
 vec3 scannedSky(vec3 ray) {
     vec3 photo=texture(hdrSky,ray).rgb;photo=10.*photo*photo*photo;
@@ -46,16 +48,22 @@ vec4 shorelineMaterial(vec2 position){
 float shorelineBlend(vec4 local){return .84+.16*smoothstep(.22,.88,local.a);}
 vec3 fieldGrass(vec3 grain,vec4 local){
     vec3 turf=mix(vec3(.048,.083,.019),vec3(.111,.119,.050),smoothstep(.16,.81,local.g));
-    float mottling=texture(scanMaps,vec3(mat2(.035,.027,-.027,.035)*P.xz,10.)).g;
+    float mottling=texture(scanMaps,vec3(mat2(.035,.027,-.027,.035)*P.xz,photoLayer(3,10.))).g;
     float speckle=grain.r;
     turf*=clamp(.25+1.58*mottling+.86*speckle,.52,1.39);
     float coverage=mix(.48,1.37,local.r);
     float variation=clamp(.67+.99*dot(grain,vec3(.30,.59,.11)),.65,1.21);
-    return turf*coverage*variation*mix(vec3(1.),vec3(.84,.87,.79),smoothstep(.51,.88,local.b));
+    if(photoLayers[3]>=0.)turf=mix(turf,pow(grain,vec3(2.2))*.78,.65);
+     return turf*coverage*variation*mix(vec3(1.),vec3(.84,.87,.79),smoothstep(.51,.88,local.b));
 }
 vec3 weatheredPaving(vec3 base,vec4 local){
     float weather=smoothstep(.31,.68,local.b);
-    return base*mix(vec3(1.055,1.055,1.041),vec3(.65,.72,.76),weather);
+     if(photoLayers[4]>=0.&&weather>.08){
+        vec3 trace=texture(scanMaps,vec3(P.xz*.75,photoLayers[4])).rgb;
+        float grain=dot(trace,vec3(.30,.59,.11));
+        base*=mix(vec3(1.),vec3(.69,.74,.66)*(.72+.56*grain),weather*.72);
+     }
+     return base*mix(vec3(1.025,1.025,1.015),vec3(.71,.77,.79),weather);
 }
 float cellHash(vec2 p){
     vec3 q=fract(vec3(p.xyx)*.1031);
@@ -358,7 +366,7 @@ if(M==21.){
   }else if(M==39.){
   // Distant lawn uses the same scanned colours with a cheaper diffuse material.
   vec2 p=P.xz,uv=mat2(.91,.41,-.41,.91)*p*.033;
-  vec3 grain=texture(scanMaps,vec3(p*.55,0.)).rgb;
+  vec3 grain=texture(scanMaps,vec3(p*.55,photoLayer(3,0.))).rgb;
   vec3 tones=pow(texture(scanMaps,vec3(uv,10.)).rgb,vec3(2.2));
   float value=dot(tones,vec3(.29,.59,.12));
   vec3 grass=mix(tones,value*vec3(.80,1.04,.71),.56)*(.48+.56*grain.g);
@@ -438,12 +446,12 @@ if(M==21.){
      if(finish){
         // Concrete Pavement 02 (Charlotte Baglioni, Poly Haven, CC0), cropped to aggregate.
         vec2 phase=fract((P-L).xz*.263);
-        float grit=texture(scanMaps,vec3(C.xy+phase,13.)).r;
+        float grit=texture(scanMaps,vec3(C.xy+phase,photoLayer(2,13.))).r;
         float patina=(1.-smoothstep(.14,.30,L.y))*.13;
         albedo=baseStone*vec3(.89,.93,.94)*(.97+(grit-.58)*.62-patina);
      }else albedo=baseStone*mix(vec3(1.),pow(texture(scanMaps,vec3(q*.82,4.)).rgb,vec3(2.2))*1.6,.31);
   }else{
-     vec3 stone=pow(texture(scanMaps,vec3(q*(finish?1.36:.82),4.)).rgb,vec3(2.2));
+     vec3 stone=pow(texture(scanMaps,vec3(q*(finish?1.36:.82),photoLayer(2,4.))).rgb,vec3(2.2));
      albedo=C*mix(vec3(1.),stone*1.6,.31);
      if(finish){
         float luma=dot(stone,vec3(.30,.59,.11));
@@ -492,9 +500,9 @@ if(M==21.){
    // Triplanar aggregate keeps the close-up bollards free of polar seams.
    vec3 w=pow(abs(n),vec3(4.));w/=max(.001,w.x+w.y+w.z);
    vec3 q=P*2.12;
-   float fleck=dot(w,vec3(texture(scanMaps,vec3(q.yz,13.)).r,
-                          texture(scanMaps,vec3(q.xz,13.)).r,
-                          texture(scanMaps,vec3(q.xy,13.)).r));
+   float fleck=dot(w,vec3(texture(scanMaps,vec3(q.yz,photoLayer(2,13.))).r,
+                          texture(scanMaps,vec3(q.xz,photoLayer(2,13.))).r,
+                          texture(scanMaps,vec3(q.xy,photoLayer(2,13.))).r));
    float grain=stoneFinish==1?clamp(.96+1.3*(fleck-.57),.50,1.36):1.;
    vec3 albedo=C*vec3(.82,.83,.83)*grain;
    float occ=.67+.33*smoothstep(-.72,.12,n.y);
@@ -507,15 +515,16 @@ if(M==21.){
    vec2 st=vec2(C.x,horizontal?C.y:P.y);
    float u=C.x,reach=C.z;
    float wy=.1+tideOffset;
-   float macro=fieldNoise(st*vec2(.82,2.43));
+   // Broad weathering comes from the existing photo sample below.
    vec2 uv=st*vec2(.83,.93)+vec2(.38,.71);
    vec4 scan=texture(scanMaps,vec3(uv,12.),-.28);
    float grain=texture(scanMaps,vec3(st*1.68+vec2(.32,.52),13.),-.12).r;
-   vec4 rock=texture(scanMaps,vec3(st*.75,4.));
+   vec4 rock=texture(scanMaps,vec3(st*.75,photoLayer(1,4.)));
    vec3 baseStone=pow(scan.rgb,vec3(2.2));
    float fw=max(fwidth(st.x),fwidth(st.y));
    float fade=1.-smoothstep(.025,.20,fw);
-   float mottled=fieldNoise(st*vec2(3.27,6.52)+grain*.27);
+   float macro=dot(scan.rgb,vec3(.30,.59,.11));
+    float mottled=mix(rock.r,grain,.55);
    vec3 stone;
    float ao=1.,vis=railingSun(P,n),wet=0.;
    if(plaza){
@@ -541,8 +550,8 @@ if(M==21.){
       stone=mix(vec3(.39,.379,.344),baseStone,.42)*vec3(.94,.99,1.03);
       stone*=micro*(.85+.22*id+.19*(macro-.45)+.49*(grit-.53));
       if(lower)stone*=vec3(.77,.76,.72);
-      float stain=fieldNoise(vec2(u*.87,1.1));
-      float trace=fieldNoise(vec2(u*25.,P.y*3.7));
+      float stain=rock.g;
+      float trace=grain;
       float level=wy+.030+.084*stain+.036*mottled+.024*(trace-.5);
       if(stoneFinish==1){
         wet=1.-smoothstep(level-.034,level+.025,P.y);
@@ -643,8 +652,8 @@ if(M==21.){
  float row=floor(q.x*.97);
  vec2 seam=abs(fract(vec2(q.x*.97,q.y*1.43+mod(row,2.)*.5))-.5);
  float seamFade=1.-smoothstep(.05,.50,max(fwidth(q.x),fwidth(q.y)));
- vec3 grit=pow(texture(scanMaps,vec3(q*.38,4.)).rgb,vec3(2.2));
- float wet=1.-smoothstep(.14,.80,P.y-tideOffset+.22*fieldNoise(q*.5));
+ vec3 grit=pow(texture(scanMaps,vec3(q*.38,photoLayer(1,4.))).rgb,vec3(2.2));
+ float wet=1.-smoothstep(.14,.80,P.y-tideOffset+.22*(dot(grit,vec3(.30,.59,.11))-.35));
  float cell=floor(C.z+.5);
  vec2 uv=(vec2(mod(cell,4.),floor(cell/4.))+mix(vec2(.006),vec2(.994),clamp(C.xy,0.,1.)))*vec2(.25,.50);
  vec3 baked=pow(texture(campusAtlas,uv).rgb,vec3(2.2));
@@ -660,63 +669,56 @@ if(M==21.){
  }
 }else if(M==28.||M==29.){
  vec2 q=vec2(dot(P.xz,normalize(vec2(.32,.95))),P.y);
- vec3 stone=pow(texture(scanMaps,vec3(q*.39,4.)).rgb,vec3(2.2));
+ vec3 stone=pow(texture(scanMaps,vec3(q*.39,photoLayer(1,4.))).rgb,vec3(2.2));
  float row=floor(q.y/.33),u=q.x/.64+.5*mod(row,2.);
  float seam=max(smoothstep(.473,.490,abs(fract(u)-.5)),smoothstep(.461,.488,abs(fract(q.y/.33)-.5)));
  float mask=1.-smoothstep(.13,.6,max(fwidth(u),fwidth(q.y/.33)));
- float waterline=smoothstep(.12,.42,P.y-tideOffset+.10*fieldNoise(q*4.1));
+ float waterline=smoothstep(.12,.42,P.y-tideOffset+.12*(dot(stone,vec3(.30,.59,.11))-.35));
  float arch=M==29.?1.20:.84;
  col=stone*arch*(1.-.31*seam*mask)*mix(vec3(.45,.47,.37),vec3(1.),waterline)
     *(restored==1?shadedDiffuse(P,n,1.,sunVis(P,n)):vec3(.44+1.6*max(0.,dot(n,sun))*sunVis(P,n)));
  }else if(M==25.||M==26.){
- vec2 local=mat2(.9944,.1058,-.1058,.9944)*(P.xz-vec2(-117.,-19.05));
- vec2 materialUV=n.y>.45?local*.73:vec2(dot(local,normalize(vec2(-n.z,n.x)+vec2(.001))),L.y)*vec2(.82,1.25);
- vec3 detail=texture(materials,vec3(materialUV,13.)).rgb;
- vec3 tangent=n.y>.45?vec3(.994,0.,-.106):normalize(cross(vec3(0.,1.,0.),n));
- vec3 bitangent=normalize(cross(n,tangent));
- n=normalize(n+.15*(tangent*(detail.r-.5)+bitangent*(detail.g-.5)));
- vec2 cell=local*2.,module=floor(cell),f=fract(cell)-.5;
- float id=cellHash(module+5.);
- float puddle=fieldNoise(local*2.85+id*4.)*.62+.38*fieldNoise(local*6.+detail.rg);
- float stains=smoothstep(.53,.79,puddle);
- float scuff=texture(scanMaps,vec3(local*.63,3.)).g;
- float rim=max(abs(f.x),abs(f.y));
- float corner=length(abs(f)-.5);
- float aa=clamp(max(fwidth(cell.x),fwidth(cell.y)),.002,.23);
- float edge=1.-smoothstep(.005,.018+aa,abs(rim-.412));
- float plug=1.-smoothstep(.067-aa*.32,.080+aa*.45,corner);
- float dirt=fieldNoise(local*1.56+detail.rg*.19);
- float dry=smoothstep(.20,.76,dirt+.16*(id-.5));
- float film=1.-smoothstep(.12,.26+.067*dirt,L.y);
- float rough=mix(.21,.64,dry)*(1.-.37*stains);
- vec2 grooves=mat2(.707,.707,-.707,.707)*f*14.;
- float mould=sin(6.283*grooves.x)*sin(6.283*grooves.y)*(1.-smoothstep(.014,.062,aa));
- vec3 wear=texture(materials,vec3(local*.83+.1*id,15.)).rgb;
- vec3 tint=mix(vec3(.036,.218,.494),vec3(.067,.280,.538),id);
- tint*=.65+.27*wear.b+.12*detail.b+.31*scuff;
- tint=mix(tint,vec3(.122,.291,.514),.20*dry);
- if(n.y>.48){
-   tint*=1.+.08*mould-.13*edge-.31*plug;
-   tint=mix(tint,tint*vec3(.38,.55,.71),stains*.30);
-   tint+=vec3(.025,.021,.013)*smoothstep(.32,.43,rim)*dry;
-   tint*=1.-.31*smoothstep(.44,.495,rim);
-   tint=mix(tint,vec3(.013,.060,.118),1.-smoothstep(.48,.54,L.y));
- }else{
-   float band=1.-smoothstep(.005,.014,abs(L.y-.39));
-   tint*=.77+.19*band+.17*dry;
-   tint=mix(tint,vec3(.020,.048,.031),.73*film);
- }
- float vis=sunVis(P,n);
- vec3 h=normalize(v+sun);
- float shine=pow(max(dot(n,h),0.),mix(135.,19.,rough))*.052;
- float specF=.028+.19*p5(1.-clamp(dot(n,v),0.,1.));
- col=tint*shadedDiffuse(P,n,1.,vis);
- col+=roughEnvironment(reflect(-v,n),rough)*specF*(1.-.70*rough)+vis*shine;
- if(n.y<.45)col+=tint*vec3(.092,.159,.205)*(1.-film);
+  vec2 local=mat2(.9944,.1058,-.1058,.9944)*(P.xz-vec2(-117.,-19.05));
+  bool top=n.y>.45;
+  vec2 materialUV=top?local*2.:vec2(dot(local,normalize(vec2(-n.z,n.x)+vec2(.001))),L.y)*2.;
+  vec2 cell=local*2.,f=fract(cell)-.5;
+  float id=cellHash(floor(cell)+5.);
+  // Packed luminance, tangent normal XY and roughness in one sample.
+  vec4 detail;
+  if(photoLayers[0]>=0.)detail=texture(scanMaps,vec3(materialUV,photoLayers[0]));
+  else{
+     vec3 a=texture(materials,vec3(materialUV*.55,13.)).rgb;
+     vec3 b=texture(materials,vec3(materialUV*.42+.1*id,15.)).rgb;
+     detail=vec4(clamp(.25+.55*b.b+.20*a.b,0.,1.),a.rg,.58);
+  }
+  vec3 tangent=top?vec3(.994,0.,-.106):normalize(cross(vec3(0.,1.,0.),n));
+  vec3 bitangent=normalize(cross(n,tangent));
+  n=normalize(n+.26*(tangent*(detail.g-.5)+bitangent*(detail.b-.5)));
+  float rim=max(abs(f.x),abs(f.y)),corner=length(abs(f)-.5);
+  float aa=clamp(max(fwidth(cell.x),fwidth(cell.y)),.002,.23);
+  float edge=1.-smoothstep(.005,.018+aa,abs(rim-.412));
+  float plug=1.-smoothstep(.067-aa*.32,.080+aa*.45,corner);
+  float film=1.-smoothstep(.12,.27+.035*(detail.r-.5),L.y);
+  float rough=clamp(.48+.44*detail.a-.13*film,.44,.88);
+  vec3 tint=mix(vec3(.023,.052,.116),vec3(.034,.074,.153),id);
+  tint*=.67+.66*detail.r;
+  if(top){
+    tint*=1.-.10*edge-.21*plug-.22*smoothstep(.44,.495,rim);
+    tint=mix(tint,tint*vec3(.68,.73,.78),smoothstep(.35,.48,rim)*.35);
+  }else{
+    tint*=.82+.10*smoothstep(.35,.41,L.y);
+    tint=mix(tint,tint*vec3(.42,.65,.72),.63*film);
+  }
+  float vis=sunVis(P,n);
+  float shine=pow(max(dot(n,normalize(v+sun)),0.),mix(80.,16.,rough))*.022;
+  float specF=.027+.10*p5(1.-clamp(dot(n,v),0.,1.));
+  col=tint*shadedDiffuse(P,n,1.,vis);
+  col+=roughEnvironment(reflect(-v,n),rough)*specF*(1.-.75*rough)+vis*shine;
  }else if(M==46.){
-   float vis=sunVis(P,n);
-   col=C*shadedDiffuse(P,n,1.,vis)*(.73+.26*fieldNoise(P.xz*26.));
-   col+=vec3(.14)*vis*pow(max(0.,dot(n,normalize(v+sun))),53.);
+    float vis=sunVis(P,n);
+    float grain=photoLayers[0]>=0.?texture(scanMaps,vec3(P.xz*2.,photoLayers[0])).r:texture(materials,vec3(P.xz*.83,15.)).b;
+    col=C*shadedDiffuse(P,n,1.,vis)*(.77+.38*grain);
+    col+=vec3(.026)*vis*pow(max(0.,dot(n,normalize(v+sun))),28.);
  }else if(m>8.5){vec2 q=P.xz,ds=q-ship.xz;if(!rich){col=vec3(.08,.17,.18);}else{
 // Band velocities are in metres per second. The short ripples travel more slowly.
 vec2 mainUV=(q-vec2(.26,.57)*t)/9.43;

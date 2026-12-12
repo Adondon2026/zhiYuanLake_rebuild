@@ -41,7 +41,7 @@ function buildWaterfront(mesh,modules){
  const measuredDock=mesh;
  mesh=commonShore;
  for(const [u0,u1,v0,v1] of deckRuns){
-   slab(u0+.008,u1-.008,v0+.008,v1-.008,dockTop-.046,'469ece','33789f',12);
+   slab(u0+.008,u1-.008,v0+.008,v1-.008,dockTop-.046,'244675','1c355a',12);
  }
  // Short sloped plate connects the flat shore to the original floating deck.
  const gangwayPoint=(u,v)=>{const [x,z]=dockWorld(u,v);return [x,shoreHeight(v,u)+.006,z];};
@@ -56,7 +56,7 @@ function buildWaterfront(mesh,modules){
  for(let j=0;j<13;j++)for(let i=0;i<16;i++){
    const u=-4+(i+.5)*dockPitch,v=(j+.5)*dockPitch;
    if(!onFloat(u,v))continue;
-   const color=['469ece','4fa7d3','54a8d3','439ac7','50a2cc'][(i*31+j*13+i*j)%5];
+   const color=['244675','284a7a','294c7d','234371','274878'][(i*31+j*13+i*j)%5];
    const cap=[[.185,-.241],[.241,-.185],[.241,.185],[.185,.241],[-.185,.241],[-.241,.185],[-.241,-.185],[-.185,-.241]];
    const top=cap.map(([x,z])=>{const [wx,wz]=dockWorld(u+x,v+z);return [wx,dockTop,wz]});
    face(top,color,12);
@@ -64,11 +64,11 @@ function buildWaterfront(mesh,modules){
    for(const [du,dv,lo,hi] of [[1,0,1,2],[0,1,3,4],[-1,0,5,6],[0,-1,7,0]]){
      if(onFloat(u+du*dockPitch,v+dv*dockPitch))continue;
      const wall=(k,h,scale)=>{let [x,z]=dockWorld(u+cap[k][0]*scale,v+cap[k][1]*scale);return [x,h,z];};
-     face([wall(lo,.112,1.05),wall(hi,.112,1.05),wall(hi,.49,1.05),wall(lo,.49,1.05)],'3886ae',13);
+     face([wall(lo,.112,1.05),wall(hi,.112,1.05),wall(hi,.49,1.05),wall(lo,.49,1.05)],'203b61',13);
    }
    if(!software)for(let k=0;k<8;k++){
      const n=(k+1)%8,bottom=m=>{const [wx,wz]=dockWorld(u+cap[m][0]*1.024,v+cap[m][1]*1.024);return [wx,dockTop-.043,wz]};
-     face([bottom(k),bottom(n),top[n],top[k]],'3b97c3',13);
+     face([bottom(k),bottom(n),top[n],top[k]],'24416a',13);
    }
  }
  // Low circular connecting pins at shared pontoon corners.
@@ -76,8 +76,8 @@ function buildWaterfront(mesh,modules){
     const u=-4+i*dockPitch,v=j*dockPitch;
     if(!onFloat(u-.2,v-.2)||!onFloat(u+.2,v+.2))continue;
     const [x,z]=dockWorld(u,v);
-    mesh.cyl(x,dockTop-.031,z,.044,.033,'3987bb',46,10,.039);
-    mesh.cyl(x,dockTop+.002,z,.026,.005,'6aadd6',46,8,.021);
+    mesh.cyl(x,dockTop-.031,z,.044,.033,'243d61',46,10,.039);
+    mesh.cyl(x,dockTop+.002,z,.026,.005,'35517b',46,8,.021);
  }
  mesh=fixedMesh;
  for(const side of [-1,1]){

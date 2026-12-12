@@ -7,6 +7,7 @@
   "src/assets/material-data.js",
   "src/render/materials.js",
   "src/assets/scan-pack.js",
+  "src/assets/photo-materials.js",
   "src/render/plant-shaders.js",
   "src/core/asset-loader.js",
   "src/assets/specular-data.js",
