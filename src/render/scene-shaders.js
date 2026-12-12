@@ -10,7 +10,7 @@ precision highp float;layout(location=0)in vec3 a;layout(location=1)in vec3 n;la
 const fs=`#version 300 es
 precision highp float;in vec3 P,N,C,L;flat in float M;uniform vec3 eye,sun,ship;uniform float t,fill,realism;uniform int materialTrial;uniform int tex,waves,shadows,reflection,wake,gi,photoTone;uniform highp sampler2D bankAtlas,shipViews; uniform float wakePower,trailLength;uniform sampler2D shadowWorld,shadowShip,ambientMap,shoreA,shoreB;uniform mat4 lightWorld,lightShip;uniform int restored,localShadow,mirrorAvailable,mirrorPass;
 uniform mat4 mirrorVP;
-uniform sampler2D mirrorMap;uniform int isShip,baking;uniform sampler2D detail,ripple;uniform highp sampler2DArray materials;out vec4 outColor;
+uniform sampler2D mirrorMap;uniform int isShip,baking;uniform sampler2D detail,ripple;uniform highp sampler2DArray materials;layout(location=0) out vec4 outColor;
 uniform float tideOffset;uniform int refined;
 uniform int scannedAssets;
 uniform highp sampler2DArray scanMaps, plantMaps;uniform highp sampler2D canopyAtlas;
@@ -22,6 +22,15 @@ uniform highp samplerCube reflectedSky;
 uniform int bakedPenumbra,stoneFinish,riserBounce,directionalLight,groundFinish;
 const vec2 lightingAtlasSize=vec2(1536.,768.);
 const float PI=3.14159265;
+ #ifdef SURFACE_BAKE
+layout(location=1) out vec4 bakeAux;
+vec2 octEncode(vec3 n){
+ n/=max(1e-6,abs(n.x)+abs(n.y)+abs(n.z));
+ vec2 p=n.xy;
+ if(n.z<0.)p=(1.-abs(p.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),p));
+ return p*.5+.5;
+}
+#endif
  uniform float photoLayers[5];
  float photoLayer(int slot,float fallback){return photoLayers[slot]<0.?fallback:photoLayers[slot];}
 
@@ -303,7 +312,11 @@ vec3 reflectedShore(vec3 ray,vec2 q,vec3 fallback,float y){
      *smoothstep(0.,.035,uv.y)*smoothstep(0.,.10,1.-uv.y);
  return mix(fallback,pow(scan.rgb,vec3(2.2))/.55,scan.a*feather*.60);
 }
-void main(){if(mirrorPass==1&&P.y<.102+tideOffset)discard;vec3 n=normalize(N),v=normalize(eye-P),base=C,col;float coverage=1.;if(M==23. && (baking==1 || wake==0 || wakePower<.015))discard;float m=M==23.?9.:M>10.5?3.:M;bool rich=realism>.5;
+void main(){
+#ifdef SURFACE_BAKE
+ bakeAux=vec4(.5,.5,1.,0.);
+#endif
+ if(mirrorPass==1&&P.y<.102+tideOffset)discard;vec3 n=normalize(N),v=normalize(eye-P),base=C,col;float coverage=1.;if(M==23. && (baking==1 || wake==0 || wakePower<.015))discard;float m=M==23.?9.:M>10.5?3.:M;bool rich=realism>.5;
 #ifdef PLANT_SHADER
 {
     vec4 plant=M==19.?texture(canopyAtlas,C.xy):texture(plantMaps,vec3(C.xy,M-17.));
@@ -602,7 +615,11 @@ if(M==21.){
    vec3 light=shadedDiffuse(P,n,ao,vis);
    if(riserBounce==1&&n.y<.45)light+=vec3(.047,.052,.044)*(.6+.4*ao);
    col=stone*light;
+   #ifdef SURFACE_BAKE
+   bakeAux=vec4(octEncode(n),0.,clamp(wet*ao,0.,1.));
+#else
    col+=vec3(.020,.023,.019)*wet*pow(1.-max(0.,dot(n,v)),3.)*ao;
+#endif
 
 
 }else if(M==47.){
@@ -925,9 +942,19 @@ else if(coat || quay){
     float sunGlint=pow(max(dot(n,normalize(sun+v)),0.),power)*(.016*power)*sv*nl;
     col=diffuse*(1.-fresnel*gloss)+gloss*(radiance*fresnel*(1.-.60*rough)+vec3(.90,.85,.73)*sunGlint);
 }
-else{float spec=pow(max(dot(n,normalize(sun+v)),0.),mix(95.,10.,rough));col=diffuse+vec3(.045)*spec*nl*sv*(1.-rough);}
+else{
+#ifdef SURFACE_BAKE
+ col=diffuse;bakeAux=vec4(octEncode(n),rough,clamp(nl*sv*(1.-rough),0.,1.));
+#else
+ float spec=pow(max(dot(n,normalize(sun+v)),0.),mix(95.,10.,rough));col=diffuse+vec3(.045)*spec*nl*sv*(1.-rough);
+#endif
+}
 }}
 #endif
+ #ifdef SURFACE_BAKE
+ outColor=vec4(sqrt(clamp(col/4.,0.,1.)),1.);
+ return;
+ #endif
  float haze=baking==1?0.:1.-exp(-max(length(eye-P)-48.,0.)*(directionalLight==1?.00090:restored==1?.00148:.00077));vec3 mist=directionalLight==1?vec3(.28,.38,.48):vec3(.36,.40,.40);float glow=pow(max(dot(normalize(P-eye),sun),0.),8.);
  if(M==24.&&baking==0){
    float horizon=smoothstep(320.,635.,length(P.xz))*(1.-smoothstep(42.,140.,eye.y));

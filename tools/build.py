@@ -1,6 +1,6 @@
 """Assemble ordered classic JavaScript; optionally inline all assets for sharing."""
 from pathlib import Path
-import argparse, base64, json, re, subprocess, shutil
+import argparse, base64, json, re, subprocess, shutil, hashlib
 ROOT = Path(__file__).resolve().parents[1]
 
 def source():
@@ -15,8 +15,12 @@ def main():
     js = source()
     asset = re.compile(r'"(assets/[^"\n]+\.(?:webp|jpg|png|deflate))"')
     parts = re.compile(r'\["(assets/[^"\n]+\.png\.part0)","(assets/[^"\n]+\.png\.part1)"\]')
-    for path in set(asset.findall(js)) | {name for pair in parts.findall(js) for name in pair}:
+    digest = hashlib.sha256(js.encode('utf-8'))
+    for path in sorted(set(asset.findall(js)) | {name for pair in parts.findall(js) for name in pair}):
         if not (ROOT/path).is_file(): raise FileNotFoundError(path)
+        digest.update(path.encode('utf-8'))
+        digest.update((ROOT/path).read_bytes())
+    js = 'const worldBuildKey = '+json.dumps(digest.hexdigest())+';\n'+js
     out = ROOT / 'dist'; out.mkdir(exist_ok=True)
     bundle = out / 'scene.js'; bundle.write_text(js, encoding='utf-8')
     if args.check:

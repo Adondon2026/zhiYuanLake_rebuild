@@ -35,9 +35,10 @@ void main(){
   }catch(e){console.warn('Solid depth shader compilation failed; disabling prepass.',e);}
  }
 }
-function drawSolidGeometry(p,vp,eye,railEye,mirror,drawFloat){
+function drawSolidGeometry(p,vp,eye,railEye,mirror,drawFloat,compiled=false){
  const planes=solidCull&&mirror?[[0,1,0,-(.102+tideOffset)]]:[];
- drawShore(p,vp,planes,solidCull);
+ if(compiled&&bakedWorld)drawCompiledSurfaces(vp,eye,photographicSun(),mirror,planes,p);
+ else drawShore(p,vp,planes,solidCull);
  drawBridgeRails(p,railEye,mirror?'reflection':'main',solidCull?vp:null,planes);
  if(drawFloat){
   if(solidCull)meshDrawVisible(p,floatMesh,zero,vp,planes);
@@ -58,6 +59,6 @@ function renderSolidGeometry(vp,eye,sun,ship,railEye,mirror,drawFloat){
  const p=solidProgram||main;
  sceneUniforms(p,vp,eye,sun,ship,Number(mirror));i1(p,'mirrorPass',Number(mirror));
  if(solidPrepassActive)gl.depthFunc(gl.LEQUAL);
- try{drawSolidGeometry(p,vp,eye,railEye,mirror,drawFloat);}
+ try{drawSolidGeometry(p,vp,eye,railEye,mirror,drawFloat,true);}
  finally{if(solidPrepassActive)gl.depthFunc(gl.LESS);}
 }

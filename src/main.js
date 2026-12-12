@@ -20,6 +20,7 @@ async function init(){
  [bakedStonePixels,skyVisibilityPixels]=await Promise.all([
     unpack(bakedStoneLighting,Uint8Array),unpack(skyVisibilityData,Uint8Array)]);
  photoLights=bakeLake();bakedStonePixels=null;skyVisibilityPixels=null;bindLighting(photoLights);treeCards=prepareTreeCards();landscapeCards=await prepareLandscapeCards();
+ await prepareBakedWorld();
  syncSettings();spawnPlayer();document.body.dataset.renderer='ready';updateHud();
  requestAnimationFrame(render);
  try{mapTiles=await loadSatellite();}catch{mapTiles=0;}

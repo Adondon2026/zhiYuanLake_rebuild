@@ -42,9 +42,9 @@ const roamProfile=(()=>{
     gpuMs:{reflection:summary(g,'mirror'),main:summary(g,'main'),total:summary(g,'total'),stages}
    };
   }
-  const record={version:3,solidShader:solidShaderActive,depthPrepass:solidPrepassActive,solidCull,canvas:[cv.width,cv.height],quality:settings.quality,fov:Math.round(fov*180/Math.PI*10)/10,mirrorCull:mirrorVisibilityCull,report:out};
+  const record={version:4,bakedWorld:bakedWorldStats,solidShader:solidShaderActive,depthPrepass:solidPrepassActive,solidCull,canvas:[cv.width,cv.height],quality:settings.quality,fov:Math.round(fov*180/Math.PI*10)/10,mirrorCull:mirrorVisibilityCull,report:out};
   history.push(record);if(history.length>60)history.shift();
-  console.log('[Roaming profile v3] ms',JSON.stringify(record));
+  console.log('[Roaming profile v4] ms',JSON.stringify(record));
   rows=[];gpuRows=[];
  }
  function closeStage(){

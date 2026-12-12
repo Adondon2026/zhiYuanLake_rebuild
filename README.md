@@ -33,3 +33,7 @@ python tools/build.py --single
 ```
 
 main 为稳定分支；各自 dev/ 分支开发，经 PR 合并。历史实验见 Git 及独立石墩分支。岸线 OpenStreetMap，卫星影像 Esri World Imagery，校园资料上海交通大学，扫描材质 Poly Haven、ambientCG；公开再分发前需核查授权。
+
+## Baked World 实验分支
+
+默认使用静态表面编译路径；首次运行烘焙，之后读取浏览器缓存。`?world=live` 使用原实时渲染，`?profile=1` 记录性能，`?rebake=1` 强制重新编译。详见 [场景编译器](docs/BAKED_WORLD.md)。
