@@ -9,13 +9,50 @@ ROLES={"plastic":"anti_skid_tiles","concrete":"concrete_layers_02","granite":"gr
 def download(url):
     req=urllib.request.Request(url,headers={"User-Agent":"ZhiyuanLakeRebuild/1.0 (offline asset installer)"})
     with urllib.request.urlopen(req,timeout=90) as r: return r.read()
-def load(files,name):
-    for size in ("1k","2k"):
-        for fmt in ("jpg","png"):
-            item=files.get(name,{}).get(size,{}).get(fmt,{})
-            if isinstance(item,dict) and item.get("url"):
-                with Image.open(io.BytesIO(download(item["url"]))) as im: return im.copy()
-    raise RuntimeError("Missing 1k/2k JPG/PNG: "+name)
+# API channel keys differ from filename suffixes (Diffuse vs diff, Rough vs rough).
+MAP_ALIASES = {
+    "diff": ("Diffuse", "diff", "Albedo", "BaseColor", "Color", "col"),
+    "nor_gl": ("nor_gl", "NormalGL", "Normal_GL"),
+    "rough": ("Rough", "rough", "Roughness"),
+}
+
+def select_file(files, name):
+    if isinstance(files.get("data"), dict):
+        files = files["data"]
+    keys = {str(k).casefold(): k for k in files}
+    for alias in MAP_ALIASES.get(name, (name,)):
+        key = keys.get(alias.casefold())
+        if key is None or not isinstance(files[key], dict):
+            continue
+        group = files[key]
+        resolutions = {str(k).casefold(): k for k in group}
+        formats = ("jpg", "jpeg", "png", "webp") if name == "diff" else ("png", "jpg", "jpeg", "webp")
+        for size in ("1k", "2k", "4k", "512", "8k"):
+            variants = group.get(resolutions.get(size), {})
+            if not isinstance(variants, dict):
+                continue
+            format_keys = {str(k).casefold(): k for k in variants}
+            for fmt in formats:
+                item = variants.get(format_keys.get(fmt), {})
+                if isinstance(item, dict) and item.get("url"):
+                    return key, size, fmt, item["url"]
+    raise RuntimeError(
+        "No supported file for " + name
+        + "; API keys: " + ", ".join(map(str, files))
+        + "; candidate variants: "
+        + str({k: {s: list(v) if isinstance(v, dict) else type(v).__name__
+                   for s, v in files[k].items()}
+               for k in files if str(k).casefold() in
+               {x.casefold() for x in MAP_ALIASES.get(name, (name,))}
+               and isinstance(files[k], dict)})
+    )
+
+def load(files, name):
+    key, size, fmt, url = select_file(files, name)
+    print("  ", key, size, fmt, url, flush=True)
+    with Image.open(io.BytesIO(download(url))) as im:
+        return im.copy()
+
 def resize(im,crop=None):
     if crop:
         w,h=im.size
