@@ -128,3 +128,33 @@ function bindPhotoTextures(){
     gl.activeTexture(gl.TEXTURE10);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,hdrTexture);
 }
+
+// Reflected camera has independent culling and instance buffers; main LOD untouched.
+let reflectionTreeBuffers=null,reflectionTreeKey=null,reflectionTreeCounts=[0,0];
+function drawReflectionPlants(p,eye,forward,aspect,halfFov){
+ if(!reflectionTreeBuffers)reflectionTreeBuffers=[gl.createBuffer(),gl.createBuffer()];
+ const levels=[[],[]],ids=[],limit=Math.cos(Math.atan(halfFov*Math.hypot(1,aspect)));
+ for(const [index,tree] of TREE_LOCATIONS.entries()){
+   const r=[tree[0]-eye[0],terrainY(tree[0],tree[1])+tree[2]*2-eye[1],tree[1]-eye[2]];
+   const d=Math.hypot(...r),radius=Math.max(6.3,4.6*tree[2]);
+   if(d>550+radius||dot(r,forward)<d*limit-radius)continue;
+   const lod=d<27?0:1;levels[lod].push(tree);ids.push(index+':'+lod);
+ }
+ const key=ids.join(',');
+ if(key!==reflectionTreeKey){
+   levels.forEach((trees,lod)=>instances(trees,reflectionTreeBuffers[lod]));
+   reflectionTreeCounts=levels.map(t=>t.length);reflectionTreeKey=key;
+ }
+ function bindInstances(model,buffer){
+   gl.bindVertexArray(model.vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+   for(let i=0;i<2;i++)gl.vertexAttribPointer(4+i,4,gl.FLOAT,false,32,i*16);
+ }
+ for(let lod=0;lod<2;lod++)if(reflectionTreeCounts[lod]){
+   for(let part=0;part<3;part++){
+     const model=treeModels[lod][part];
+     bindInstances(model,reflectionTreeBuffers[lod]);
+     plantDraw(p,model,[17,19,18][part],reflectionTreeCounts[lod]);
+     bindInstances(model,treeBuffers[lod]);
+   }
+ }
+}
