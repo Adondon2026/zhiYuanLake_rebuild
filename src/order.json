@@ -35,6 +35,7 @@
   "src/ui/map.js",
   "src/render/mirror-target.js",
   "src/render/landscape-cards.js",
+  "src/render/solid-pass.js",
   "src/render/reflections.js",
   "src/render/tree-cards.js",
   "src/render/accumulation.js",

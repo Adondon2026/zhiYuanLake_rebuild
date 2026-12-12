@@ -25,3 +25,16 @@ copy(JSON.stringify(roamingProfileReports(), null, 2))
 ## 后续决策
 
 前次实测完整主场景 GPU 中位数约 8–12 ms，倒影约 4–7 ms，CPU 常态每阶段约 0–0.1 ms。待细分数据确认瓶颈后再决定是烘焙实体表面的静态漫反射及阴影、减少植被透明重叠，还是建立倒影专用烘焙材质。保留随视角变化的镜面反射、天空和动态水面。尚未实现新的离线光照纹理。
+
+## v3 实体专项实验
+
+2026-12-12，用户 v2 日志 28 个 moving 窗口、5,889 帧、735 GPU 样本。每窗口中位数的中位数：solidGeometry 7.28 ms（28/28 窗口为最大单项），mirrorGeometry 3.63 ms（仅执行的样本），treeMeshes 0.64 ms，water 0.08 ms。低于或等于 40 FPS 的 11 个窗口：solidGeometry 11.21、mirrorGeometry 4.16、total GPU 20.71 ms。
+
+默认将实体和水面分配至不同 shader program，实体编译时去除完整水面分支，所有实体材质代码及主/倒影着色参数不变，仍用原 shader 渲染水面/外围地面。编译失败自动回退。未烘焙最终颜色或改变光照，未降低分辨率。
+
+A/B：
+- 原始着色器：http://127.0.0.1:8000/?profile=1&solidShader=0
+- 实体专用着色器（默认）：http://127.0.0.1:8000/?profile=1
+- 专用着色器 + 深度预通道：http://127.0.0.1:8000/?profile=1&depthPrepass=1
+
+深度预通道只写不透明实体深度，跳过有 alpha/profile 裁剪的材质；原材质 pass 用 LEQUAL 绘制，可能改变完全共面重叠表面的覆盖优先级，故暂不默认开启。额外顶点处理可能抵消收益。保持相同位置和路径、FOV、窗口大小，比较 mainSetup+solidDepth+solidGeometry 与 mirrorSetup+mirrorDepth+mirrorGeometry，同时比较 total GPU 和实际帧时间。v3 对帧准备和深度通道分别计时，不能直接把 v2 solidGeometry 和 v3 单项等同。光照贴图仍是后续工程，需要完整表面 UV/阴影精度与实机对比。

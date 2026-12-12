@@ -729,7 +729,9 @@ if(M==21.){
     float grain=photoLayers[0]>=0.?texture(scanMaps,vec3(P.xz*2.,photoLayers[0])).r:texture(materials,vec3(P.xz*.83,15.)).b;
     col=C*shadedDiffuse(P,n,1.,vis)*(.77+.38*grain);
     col+=vec3(.026)*vis*pow(max(0.,dot(n,normalize(v+sun))),28.);
- }else if(m>8.5){vec2 q=P.xz,ds=q-ship.xz;if(!rich){col=vec3(.08,.17,.18);}else{
+ }
+#ifndef SOLID_SHADER
+ else if(m>8.5){vec2 q=P.xz,ds=q-ship.xz;if(!rich){col=vec3(.08,.17,.18);}else{
 // Band velocities are in metres per second. The short ripples travel more slowly.
 vec2 mainUV=(q-vec2(.26,.57)*t)/9.43;
 vec2 detailUV=(q-vec2(-.09,.30)*t)/5.37;
@@ -835,6 +837,7 @@ if(wet>.05 && q.x>-65. && q.x<110.){
     col=mix(col,pow(pads.rgb,vec3(2.2))*(.43+.50*vSun),pads.a*mask);
 }
 }}
+#endif
 else if(m>7.5){vec4 tr=texture(materials,vec3(C.xy,C.z));if(tr.a<.50)discard;col=pow(tr.rgb,vec3(2.15))*(rich?vec3(.62,.69,.77)+vec3(.43,.35,.22)*sunVis(P,n):vec3(1.15));}
 else{float rough=m<1.5?.86:m<2.5?.83:m<3.5?.96:m<4.5?.99:m<5.5?.22:m<6.5?.58:.98;
 float materialAO=1.;

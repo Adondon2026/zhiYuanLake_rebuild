@@ -23,7 +23,7 @@ function render(now){
  bindLighting(photoLights);
  const mirror=waterVisible?drawLocalMirror(e,view,sun,w/h,right,up):null;
  roamProfile?.reflection();
- roamProfile?.phase(reuse?'water':'solidGeometry');
+ roamProfile?.phase(reuse?'water':'mainSetup');
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
@@ -38,15 +38,12 @@ function render(now){
     gl.clearColor(.49,.59,.65,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  }
  const ship=[10000,0,10000];
- sceneUniforms(main,vp,e,sun,ship);
  if(!reuse){
- drawShore(main,vp);
- drawBridgeRails(main,e);
- if(Math.hypot(e[0]-dockOrigin[0],e[1],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
+ renderSolidGeometry(vp,e,sun,ship,e,false,Math.hypot(e[0]-dockOrigin[0],e[1],e[2]-dockOrigin[1])<110);
  roamProfile?.phase('landscapeCards');
  drawLandscapeCards(vp,e,false);
  }
- gl.useProgram(main);
+ sceneUniforms(main,vp,e,sun,ship);
  if(mirror){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,mirror.color);
     i1(main,'mirrorAvailable',1);m4(main,'mirrorVP',mirror.matrix);

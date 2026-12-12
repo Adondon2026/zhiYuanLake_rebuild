@@ -1,6 +1,6 @@
 async function init(){
  if(!gl)throw Error('需要支持 WebGL 2 的浏览器');
- main=program(vs,fs);skyP=program(skyVS,skyFS);empty=gl.createVertexArray();
+ main=program(vs,fs);prepareSolidPass();skyP=program(skyVS,skyFS);empty=gl.createVertexArray();
  vegetationProgram=program(plantVS,fs.replace('300 es\n','300 es\n#define PLANT_SHADER\n'));
  depthProgram=program(vs,depthFS);plantDepthProgram=program(plantVS,depthFS);
  [farGround,shoreWorld,floatMesh,water]=makeLake();prepareRoundBalusters();placeVegetation();prepareCollisionWorld();
