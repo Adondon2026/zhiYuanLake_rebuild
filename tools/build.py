@@ -20,7 +20,7 @@ def main():
         if not (ROOT/path).is_file(): raise FileNotFoundError(path)
         digest.update(path.encode('utf-8'))
         digest.update((ROOT/path).read_bytes())
-    js = 'const worldBuildKey = '+json.dumps(digest.hexdigest())+';\n'+js
+    js = "'use strict';\nconst worldBuildKey = "+json.dumps(digest.hexdigest())+';\n'+js
     out = ROOT / 'dist'; out.mkdir(exist_ok=True)
     bundle = out / 'scene.js'; bundle.write_text(js, encoding='utf-8')
     if args.check:

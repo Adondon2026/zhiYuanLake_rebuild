@@ -2,6 +2,7 @@
 // Cache format: encoded linear radiance + octahedral normal/roughness/spec strength.
 const bakedWorldOptions=new URLSearchParams(location.search);
 const bakedWorldEnabled=bakedWorldOptions.get('world')!=='live';
+const bakedQualityGuard=bakedWorldOptions.get('world')!=='fast';
 let bakedWorld=null,bakedSurfaceProgram=null,bakedWorldStats=null;
 const bakedRuntimeVS=vs.replace('uniform mat4 vp;','layout(location=5) in vec3 atlas;out vec2 bakeUV;flat out float bakeLayer;uniform mat4 vp;').replace('C=rgb;M=mat;','C=rgb;M=mat;bakeUV=atlas.xy;bakeLayer=atlas.z;');
 const bakedRuntimeFS=`#version 300 es
@@ -57,11 +58,11 @@ function compiledMesh(data,stride){
 function freeCompiledMesh(mesh){if(mesh){gl.deleteVertexArray(mesh.vao);gl.deleteBuffer(mesh.buffer);}}
 function makeBakedArray(unit,plan){
  const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);
- gl.texStorage3D(gl.TEXTURE_2D_ARRAY,3,gl.RGBA8,plan.size,plan.size,plan.pages);
+ gl.texStorage3D(gl.TEXTURE_2D_ARRAY,2,gl.RGBA8,plan.size,plan.size,plan.pages);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAX_LEVEL,2);
+ gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAX_LEVEL,1);
  return t;
 }
 function bindBakedArrays(textures){
@@ -97,6 +98,7 @@ function renderBakePage(fbo,textures,page,plan,meshes,writer){
    const bytes=new Uint8Array(plan.size*plan.size*4);
    gl.readBuffer(gl.COLOR_ATTACHMENT0+i);gl.readPixels(0,0,plan.size,plan.size,gl.RGBA,gl.UNSIGNED_BYTE,bytes);result.push(bytes);
   }
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('surface bake/readback failed');
   return result;
  }finally{freeCompiledMesh(mesh);}
 }
@@ -107,7 +109,7 @@ function uploadBakedPage(textures,page,plan,data){
  }
 }
 async function prepareBakedWorld(){
- if(!bakedWorldEnabled)return;
+ if(!bakedWorldEnabled){shoreWorld.sourceVertices=null;quayMeshes[Number(refined)].sourceVertices=null;return;}
  const started=performance.now(),meshes=[shoreWorld,quayMeshes[Number(refined)]];
  let textures=[],fbo=null,writer=null,compiled=[];
  const oldViewport=gl.getParameter(gl.VIEWPORT),oldDepth=gl.isEnabled(gl.DEPTH_TEST);
@@ -135,12 +137,13 @@ async function prepareBakedWorld(){
    await writeSurfaceCache(key,plan,pages);
   }
   finishBakedMips(textures);
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('GPU surface texture allocation or bake failed');
   for(const [i,mesh] of meshes.entries()){
    const split=splitCompiledSurface(mesh,i,plan);
-   compiled.push({source:mesh,baked:compiledMesh(split.baked,13),live:compiledMesh(split.live,10)});
+   compiled.push({source:mesh,baked:compiledMesh(split.baked,13),live:compiledMesh(split.live,10),groups:split.groups});
   }
   bakedWorld={textures,compiled};
-  bakedWorldStats={version:surfaceBakeVersion,pages:plan.pages,size,charts:plan.charts.length,eligible:plan.eligible,scale:plan.scale,bakedTriangles:compiled.reduce((s,m)=>s+m.baked.count/3,0),liveTriangles:compiled.reduce((s,m)=>s+m.live.count/3,0),cacheHit:!!cached,compileMs:Math.round(performance.now()-started),textureMiB:Math.round(plan.pages*size*size*8*1.3125/1048576)};
+  bakedWorldStats={version:surfaceBakeVersion,pages:plan.pages,size,qualityGuard:bakedQualityGuard,groups:compiled.reduce((s,m)=>s+m.groups.length,0),charts:plan.charts.length,eligible:plan.eligible,scale:plan.scale,bakedTriangles:compiled.reduce((s,m)=>s+m.baked.count/3,0),liveTriangles:compiled.reduce((s,m)=>s+m.live.count/3,0),cacheHit:!!cached,compileMs:Math.round(performance.now()-started),textureMiB:Math.round(plan.pages*size*size*8*1.25/1048576)};
   console.info('[Baked world]',JSON.stringify(bakedWorldStats));
  }catch(e){
   console.warn('Baked world unavailable; using original renderer.',e);
@@ -155,12 +158,28 @@ async function prepareBakedWorld(){
   for(const m of meshes)m.sourceVertices=null;
  }
 }
-function drawCompiledSurfaces(vp,eye,sun,mirror,planes,liveProgram){
- const p=bakedSurfaceProgram;
+function drawSurfaceRuns(program,mesh,runs){
+ if(!runs.length)return;
+ v3(program,'shift',zero);gl.bindVertexArray(mesh.vao);
+ for(const r of runs)gl.drawArrays(gl.TRIANGLES,r.first,r.count);
+}
+function drawCompiledSurfaces(vp,eye,sun,mirror,extraPlanes,liveProgram){
+ const p=bakedSurfaceProgram,planes=clipPlanes(vp).concat(extraPlanes);
+ const focal=(mirror?mirrorTarget.height:cv.height)/(2*Math.tan((fov+(mirror?.095:0))*.5));
+ const selected=bakedWorld.compiled.map(m=>selectSurfaceRuns(m.groups,planes,eye,focal,bakedQualityGuard));
  gl.useProgram(p);m4(p,'vp',vp);v3(p,'eye',eye);v3(p,'sun',sun);v3(p,'shift',zero);
  f1(p,'tideOffset',tideOffset);i1(p,'mirrorPass',Number(mirror));i1(p,'bakedColor',0);i1(p,'bakedSpec',1);
  bindBakedArrays(bakedWorld.textures);
- for(const m of bakedWorld.compiled)if(m.baked.count)meshDrawVisible(p,m.baked,zero,vp,planes);
+ for(let i=0;i<bakedWorld.compiled.length;i++)drawSurfaceRuns(p,bakedWorld.compiled[i].baked,selected[i].baked);
  gl.useProgram(liveProgram);
- for(const m of bakedWorld.compiled)if(m.live.count)meshDrawVisible(liveProgram,m.live,zero,vp,planes);
+ for(let i=0;i<bakedWorld.compiled.length;i++){
+  const m=bakedWorld.compiled[i];
+  drawSurfaceRuns(liveProgram,m.baked,selected[i].live);
+  if(m.live.count)meshDrawVisible(liveProgram,m.live,zero,vp,extraPlanes);
+ }
+ if(bakedWorldStats)bakedWorldStats[mirror?'lastMirror':'lastMain']={
+  bakedTriangles:selected.reduce((s,m)=>s+m.bakedCount/3,0),
+  nearLiveTriangles:selected.reduce((s,m)=>s+m.liveCount/3,0),
+  draws:selected.reduce((s,m)=>s+m.baked.length+m.live.length,0)
+ };
 }

@@ -65,7 +65,7 @@ const roamProfile=(()=>{
   begin(now,elapsed){
    if(index===0){
     ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');last=now;
-    console.info('Roaming profile v3 active; GPU timer:',!!ext,'Export: copy(JSON.stringify(roamingProfileReports()))');
+    console.info('Roaming profile v4 active; GPU timer:',!!ext,'Export: copy(JSON.stringify(roamingProfileReports()))');
    }
    // rAF interval belongs to the preceding submitted frame, not the new pose.
    if(previous&&elapsed>0&&elapsed<1){previous.frame=elapsed*1000;rows.push(previous);}
