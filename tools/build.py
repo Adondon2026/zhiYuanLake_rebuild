@@ -22,6 +22,7 @@ def main():
         digest.update((ROOT/path).read_bytes())
     js = "'use strict';\nconst worldBuildKey = "+json.dumps(digest.hexdigest())+';\n'+js
     out = ROOT / 'dist'; out.mkdir(exist_ok=True)
+    js = "'use strict';\nconst worldArtifactAvailable = "+json.dumps((out/'world.bworld').is_file())+';\n'+js
     bundle = out / 'scene.js'; bundle.write_text(js, encoding='utf-8')
     if args.check:
         subprocess.run(['node','--check',str(bundle)], check=True)

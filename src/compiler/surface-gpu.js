@@ -121,7 +121,8 @@ async function prepareBakedWorld(){
   bakedSurfaceProgram=program(bakedRuntimeVS,bakedRuntimeFS);
   textures=[makeBakedArray(0,plan),makeBakedArray(1,plan)];
   const key=surfaceCacheKey(plan);
-  let cached=await readSurfaceCache(key,plan),pages=[];
+  let cached=await readSurfaceCache(key,plan),pages=[],cacheSource=cached?'indexeddb':null;
+  if(!cached){cached=await readSurfaceArtifact(key,plan);if(cached)cacheSource='artifact';}
   if(cached){
    $('startup').textContent='正在加载已编译场景…';
    for(let p=0;p<plan.pages;p++)uploadBakedPage(textures,p,plan,cached[p]);
@@ -143,7 +144,8 @@ async function prepareBakedWorld(){
    compiled.push({source:mesh,baked:compiledMesh(split.baked,13),live:compiledMesh(split.live,10),groups:split.groups});
   }
   bakedWorld={textures,compiled};
-  bakedWorldStats={version:surfaceBakeVersion,pages:plan.pages,size,qualityGuard:bakedQualityGuard,groups:compiled.reduce((s,m)=>s+m.groups.length,0),charts:plan.charts.length,eligible:plan.eligible,scale:plan.scale,bakedTriangles:compiled.reduce((s,m)=>s+m.baked.count/3,0),liveTriangles:compiled.reduce((s,m)=>s+m.live.count/3,0),cacheHit:!!cached,compileMs:Math.round(performance.now()-started),textureMiB:Math.round(plan.pages*size*size*8*1.25/1048576)};
+  bakedWorldStats={version:surfaceBakeVersion,pages:plan.pages,size,qualityGuard:bakedQualityGuard,groups:compiled.reduce((s,m)=>s+m.groups.length,0),charts:plan.charts.length,eligible:plan.eligible,scale:plan.scale,bakedTriangles:compiled.reduce((s,m)=>s+m.baked.count/3,0),liveTriangles:compiled.reduce((s,m)=>s+m.live.count/3,0),cacheHit:!!cached,cacheSource:cacheSource||'generated',compileMs:Math.round(performance.now()-started),textureMiB:Math.round(plan.pages*size*size*8*1.25/1048576)};
+  showSurfaceExport(key,plan,cached||pages);
   console.info('[Baked world]',JSON.stringify(bakedWorldStats));
  }catch(e){
   console.warn('Baked world unavailable; using original renderer.',e);
