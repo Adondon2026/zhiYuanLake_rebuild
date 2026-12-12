@@ -62,9 +62,10 @@ function bankSurface(u,v){
   const {wall,top}=quayProfile(u);
   return dockPavingHeight+(top-dockPavingHeight)*smooth01(1+(v-wall+.72)/5.6);
 }
-function drawShore(program,vp=null){
-   meshDrawVisible(program,shoreWorld,zero,vp);
-  meshDraw(program,quayMeshes[Number(refined)],zero);
+function drawShore(program,vp=null,extraPlanes=[],cullQuay=false){
+   meshDrawVisible(program,shoreWorld,zero,vp,extraPlanes);
+   if(cullQuay)meshDrawVisible(program,quayMeshes[Number(refined)],zero,vp,extraPlanes);
+   else meshDraw(program,quayMeshes[Number(refined)],zero);
 }
 function buildMeasuredQuay(mesh){
   // Sections run from the back of the plaza, over the arris, down the cap,

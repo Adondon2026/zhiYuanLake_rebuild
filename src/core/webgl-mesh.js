@@ -8,6 +8,14 @@ function texturedTriangle(a,b,c,attributes,mat){
    const n=norm(cross(sub(b,a),sub(c,a)));
    for(const [i,p] of [a,b,c].entries())v.push(...p,...n,...attributes[i],mat);
 }function tri(a,b,c,col,m,n){n=n||norm(cross(sub(b,a),sub(c,a)));for(let p of [a,b,c])v.push(...p,...n,...col,m)}function face(ps,h,m,n){let col=typeof h==='string'?color(h):h;for(let i=1;i<ps.length-1;i++)tri(ps[0],ps[i],ps[i+1],col,m,n)}function box(x,y,z,w,h,l,top,side=top,m=2){let a=[[x-w/2,y,z-l/2],[x+w/2,y,z-l/2],[x+w/2,y,z+l/2],[x-w/2,y,z+l/2]],b=a.map(p=>[p[0],y+h,p[2]]);for(let i=0;i<4;i++)face([a[i],b[i],b[(i+1)%4],a[(i+1)%4]],side,m);face(b.slice().reverse(),top,m,[0,1,0]);face(a,side,m,[0,-1,0])}function cyl(x,y,z,r,h,hex,m=6,s=12,rt=r){let a=[],b=[];for(let i=0;i<s;i++){let q=i*2*Math.PI/s;a.push([x+r*Math.cos(q),y,z+r*Math.sin(q)]);b.push([x+rt*Math.cos(q),y+h,z+rt*Math.sin(q)])}for(let i=0;i<s;i++)face([a[i],b[i],b[(i+1)%s],a[(i+1)%s]],hex,m);face(b.slice().reverse(),hex,m,[0,1,0])}function blob(x,y,z,r,h,hex,m=7){let rings=6,s=12;function pt(i,j){let a=i*Math.PI/rings,b=j*2*Math.PI/s;return[x+r*Math.sin(a)*Math.cos(b),y+h*.5*Math.cos(a),z+r*Math.sin(a)*Math.sin(b)]}for(let i=0;i<rings;i++)for(let j=0;j<s;j++){let ps=[pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1)];let n=norm(sub(ps.reduce((a,b)=>add(a,mul(b,.25)),[0,0,0]),[x,y,z]));face(ps,hex,m,n)}}function tree(x,y,z,w,h,angle){let pick=Math.abs(Math.floor(x*73+z*13))%4,layer=pick===0?9:13+pick,flip=Math.sin(x*19+z*7)>0;for(let j=0;j<2;j++){let a=angle+j*Math.PI/2,dx=Math.cos(a)*w/2,dz=Math.sin(a)*w/2;let ps=[[x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz]],uv=[[0,1],[1,1],[1,0],[0,0]];for(let k of [0,1,2,0,2,3])v.push(...ps[k],0,1,0,flip?1-uv[k][0]:uv[k][0],uv[k][1],layer,8);}}function finish(chunked=false,collidable=false,clipGeometry=false){if(collidable)registerCollisionTriangles(v);let vao=gl.createVertexArray();gl.bindVertexArray(vao);let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);for(let [i,n,off]of [[0,3,0],[1,3,3],[2,3,6],[3,1,9]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,40,off*4)}const mesh={vao,count:v.length/10};
+ if(mesh.count){
+   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+   for(let k=0;k<v.length;k+=10)for(let a=0;a<3;a++){
+     lo[a]=Math.min(lo[a],v[k+a]);hi[a]=Math.max(hi[a],v[k+a]);
+   }
+   // Covers the fixed production tide and round railing proxy tolerances.
+   mesh.bounds={lo:lo.map(x=>x-.25),hi:hi.map(x=>x+.25)};
+ }
  if(clipGeometry){
    mesh.clipTriangles=new Float32Array(mesh.count*3);
    for(let i=0;i<mesh.count;i++)for(let k=0;k<3;k++)mesh.clipTriangles[i*3+k]=v[i*10+k];
@@ -50,9 +58,12 @@ function rangeVisible(range,planes){
  }
  return true;
 }
-function meshDrawVisible(p,mesh,shift,vp){
- if(!vp||!mesh.ranges||mesh.ranges.length<2){meshDraw(p,mesh,shift);return;}
- const planes=clipPlanes(vp),runs=[];
+function meshDrawVisible(p,mesh,shift,vp,extraPlanes=[]){
+ if(!vp){meshDraw(p,mesh,shift);return;}
+ const planes=clipPlanes(vp).concat(extraPlanes),runs=[];
+ // All current culled meshes are static in world space (shift=zero).
+ if(mesh.bounds&&!rangeVisible(mesh.bounds,planes))return;
+ if(!mesh.ranges||mesh.ranges.length<2){meshDraw(p,mesh,shift);return;}
  let visible=0;
  for(const range of mesh.ranges){
    if(!rangeVisible(range,planes))continue;

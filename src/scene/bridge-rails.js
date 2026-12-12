@@ -31,9 +31,14 @@ function prepareRoundBalusters(){
  gl.bindVertexArray(roundBalusterMesh.vao);
  gl.enableVertexAttribArray(4);gl.vertexAttribDivisor(4,1);
 }
-function drawBridgeRails(program,eye,pass='main'){
+function drawBridgeRails(program,eye,pass='main',vp=null,extraPlanes=[]){
+ const planes=vp?clipPlanes(vp).concat(extraPlanes):null;
  const useRound=pass==='main';
  for(const rail of bridgeRailGroups){
+   // A group is retained if either the full rail or its analytic distant profile
+   // might be visible. Bounds include .25 m padding for the close instanced lathe.
+   if(planes&&rail.detail.bounds&&rail.distant.bounds&&
+      !rangeVisible(rail.detail.bounds,planes)&&!rangeVisible(rail.distant.bounds,planes))continue;
    if(pass==='shadow'){
      meshDraw(program,rail.detail,zero);
      continue;

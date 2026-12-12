@@ -38,3 +38,5 @@ A/B：
 - 专用着色器 + 深度预通道：http://127.0.0.1:8000/?profile=1&depthPrepass=1
 
 深度预通道只写不透明实体深度，跳过有 alpha/profile 裁剪的材质；原材质 pass 用 LEQUAL 绘制，可能改变完全共面重叠表面的覆盖优先级，故暂不默认开启。额外顶点处理可能抵消收益。保持相同位置和路径、FOV、窗口大小，比较 mainSetup+solidDepth+solidGeometry 与 mirrorSetup+mirrorDepth+mirrorGeometry，同时比较 total GPU 和实际帧时间。v3 对帧准备和深度通道分别计时，不能直接把 v2 solidGeometry 和 v3 单项等同。光照贴图仍是后续工程，需要完整表面 UV/阴影精度与实机对比。
+
+新增实体剔除：码头实测岸壁、浮台使用既有连续三角形分块 AABB；石桥栏杆按整组详细/远景包围盒的并集保守拒绝，含 0.25m 裕量；倒影额外拒绝完全处于水面裁剪平面下方的实体块。原始顶点、材质、碰撞数据、现有 LOD 不变。?solidCull=0 可关闭新增剔除。严格原版对照用 ?profile=1&solidShader=0&solidCull=0 。本轮实机效果待测。

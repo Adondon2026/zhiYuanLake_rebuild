@@ -6,6 +6,7 @@ const solidSpecialize=solidOptions.get('solidShader')!=='0';
 // Depth prepass is an opt-in A/B experiment until tested on the user's GPU.
 // It deliberately excludes cutout materials, including the analytic railing profile.
 const solidPrepass=solidOptions.get('depthPrepass')==='1';
+const solidCull=solidOptions.get('solidCull')!=='0';
 let solidShaderActive=false,solidPrepassActive=false;
 function prepareSolidPass(){
  solidProgram=main;
@@ -35,9 +36,13 @@ void main(){
  }
 }
 function drawSolidGeometry(p,vp,eye,railEye,mirror,drawFloat){
- drawShore(p,vp);
- drawBridgeRails(p,railEye,mirror?'reflection':'main');
- if(drawFloat)meshDraw(p,floatMesh,zero);
+ const planes=solidCull&&mirror?[[0,1,0,-(.102+tideOffset)]]:[];
+ drawShore(p,vp,planes,solidCull);
+ drawBridgeRails(p,railEye,mirror?'reflection':'main',solidCull?vp:null,planes);
+ if(drawFloat){
+  if(solidCull)meshDrawVisible(p,floatMesh,zero,vp,planes);
+  else meshDraw(p,floatMesh,zero);
+ }
 }
 function renderSolidGeometry(vp,eye,sun,ship,railEye,mirror,drawFloat){
  // Same vertex shader, geometry, tide, culling and rail LOD in both passes.
