@@ -52,35 +52,29 @@ function bakeDepth(sun,vp,width,height,near){
    drawPlants(plantDepthProgram,false);
  },gl.RG8);
 }
+// Bake only the selected production lighting; historical presets remain in Git.
 function bakeLake(ambient=bakeAmbient()){
  const blank=createMap(1,1,gl.LINEAR);
  chooseTrees([0,200,0]);
- bakedLighting=[referenceLight,v11Light].map(settings=>{
-   const sun=photographicSun(settings.restored);
-   const base=[-5,0,-12],focus=[-57,0,18];
-   const wide=mm(ortho(-220,220,-170,170,1,450),look(add(base,mul(sun,215)),base));
-   const close=mm(ortho(-136,136,-78,78,30,288),look(add(focus,mul(sun,160)),focus));
-   const wideDepth=bakeDepth(sun,wide,1536,1536,false);
-   const localDepth=settings.shadow?bakeDepth(sun,close,2560,1536,true):blank;
-   const light={world:wide,ship:close,textures:[wideDepth,localDepth,ambient,blank,blank]};
-   bindLighting(light);
-    for(const directional of settings.restored?[false,true]:[false]){
-      const bakeState={...light,settings,directional},textures=[];
-      for(const side of [-1,1]){
-        const eye=[-1,0,-side*162],target=[-1,0,0];
-        const vp=mm(ortho(-181,181,-.6,19,.2,330),look(eye,target));
-        textures.push(bakeMap(1024,128,gl.LINEAR_MIPMAP_LINEAR,[0,0,0,0],()=>{
-          sceneUniforms(main,vp,eye,sun,[10000,0,10000],1,bakeState);drawShore(main);drawBridgeRails(main,eye,'reflection');
-          sceneUniforms(vegetationProgram,vp,eye,sun,[10000,0,10000],1,bakeState);drawPlants(vegetationProgram,false);
-        }));
-      }
-      if(directional)light.directionalShore=textures;
-      else light.textures.splice(3,2,...textures);
-    }
-   return light;
- });
- // The old preset can use the local target for inspection only after selecting the restored preset.
- bakedLighting[0].textures[1]=bakedLighting[1].textures[1];
+ const settings=lightingControls,sun=photographicSun(true);
+ const base=[-5,0,-12],focus=[-57,0,18];
+ const wide=mm(ortho(-220,220,-170,170,1,450),look(add(base,mul(sun,215)),base));
+ const close=mm(ortho(-136,136,-78,78,30,288),look(add(focus,mul(sun,160)),focus));
+ const wideDepth=bakeDepth(sun,wide,1536,1536,false);
+ const localDepth=bakeDepth(sun,close,2560,1536,true);
+ const light={world:wide,ship:close,textures:[wideDepth,localDepth,ambient,blank,blank]};
+ bindLighting(light);
+ const bakeState={...light,settings,directional:true},textures=[];
+ for(const side of [-1,1]){
+   const eye=[-1,0,-side*162],target=[-1,0,0];
+   const vp=mm(ortho(-181,181,-.6,19,.2,330),look(eye,target));
+   textures.push(bakeMap(1024,128,gl.LINEAR_MIPMAP_LINEAR,[0,0,0,0],()=>{
+     sceneUniforms(main,vp,eye,sun,[10000,0,10000],1,bakeState);drawShore(main);drawBridgeRails(main,eye,'reflection');
+     sceneUniforms(vegetationProgram,vp,eye,sun,[10000,0,10000],1,bakeState);drawPlants(vegetationProgram,false);
+   }));
+ }
+ light.textures.splice(3,2,...textures);
+ light.directionalShore=textures;
  gl.deleteTexture(blank);
- return bakedLighting[Number(lightingControls.restored)];
+ return light;
 }

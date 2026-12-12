@@ -1,4 +1,3 @@
-let gpuSampleFrame=0;
 document.addEventListener('visibilitychange',()=>{start=0;resetExposure();});
 function render(now){
  // Water is an analytic animation, not a numerical integrator. Keep wall-clock
@@ -6,7 +5,7 @@ function render(now){
  const elapsed=start?Math.max(0,(now-start)/1000):0;
  start=now;clock+=elapsed;
  const dt=Math.min(.15,elapsed);
- resize();pollGPU();
+ resize();
  const w=cv.width,h=cv.height,sun=photographicSun();
  fov+=(goalFov-fov)*(1.-Math.exp(-dt*20));
  const view=cameraDirection(),right=[Math.cos(heading),0,-Math.sin(heading)];
@@ -21,19 +20,7 @@ function render(now){
  const reuse=accumulate&&phase===8;
  if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
  bindLighting(photoLights);
- const reflectionMode=$('reflectMode').value;
- const updatesBefore=mirrorUpdates;
- let query=null;
- if(timerExt&&queries.length<3&&++gpuSampleFrame%4===0){
-   query={reflection:gl.createQuery(),main:gl.createQuery(),mode:reflectionMode};
-   gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query.reflection);
- }
- const mirror=drawLocalMirror(e,view,sun,w/h,now);
- if(query){
-   gl.endQuery(timerExt.TIME_ELAPSED_EXT);
-   gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query.main);
- }
- recordReflectionFrame(now,reflectionMode,mirror,mirrorUpdates!==updatesBefore);
+ const mirror=drawLocalMirror(e,view,sun,w/h);
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
@@ -77,6 +64,5 @@ function render(now){
  drawTreeCards(vp,e,view,right);
   if(accumulate)finishSample(w,h);
  }
- if(query){gl.endQuery(timerExt.TIME_ELAPSED_EXT);queries.push(query);}
  requestAnimationFrame(render);
 }

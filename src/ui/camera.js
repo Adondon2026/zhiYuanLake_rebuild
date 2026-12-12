@@ -5,49 +5,33 @@ const keys=new Set();
  const bridgeExit=add(mul(bridgeWalkDeck[3],1.-bridgeWalkAcross),mul(bridgeWalkDeck[2],bridgeWalkAcross));
  const [bridgeWalkX,bridgeWalkZ]=add(mul(bridgeEntry,1.-bridgeWalkStart),mul(bridgeExit,bridgeWalkStart));
  const [bridgeWalkDx,bridgeWalkDz]=sub(bridgeExit,bridgeEntry);
- const headStart=add(mul(bridgeWalkDeck[0],.86),mul(bridgeWalkDeck[1],.14));
- const headEnd=add(mul(bridgeWalkDeck[3],.86),mul(bridgeWalkDeck[2],.14));
- const [headDx,headDz]=sub(headEnd,headStart);
- const [headX,headZ]=add(headStart,mul([headDx,headDz],.105));
  const cameraPresets={
-  quay:{position:[18.6,3.30],height:.67,yaw:1.11,pitch:-.097,moveOn:'boat'},
-  sill:{position:[11.5,1.28],height:.292,yaw:-.80,pitch:.003,moveOn:'boat'},
-  rim:{position:[18.45,.62],height:2.19,yaw:1.94,pitch:-.55,moveOn:'walk'},
-  west:{world:[-148,1.42,-3],yaw:1.919,pitch:-.025},
-  river:{world:[-128,39,32],yaw:1.17,pitch:-.54},
-  landing:{world:[-102,13,-4],yaw:.56,pitch:-.62},
+  walk:{position:[-2.1,-6.35],height:dockPavingHeight+1.65,yaw:Math.PI-dockAngle,pitch:-.27,moveOn:'walk'},
   pontoon:{position:[-2.67,1.25],height:dockTop+1.65,yaw:Math.PI-dockAngle+.25,pitch:-.50,moveOn:'walk'},
-  park:{world:[78,39,104],yaw:1.03,pitch:-.29},
-  lakewide:{world:[67,17,18],yaw:1.94,pitch:-.238},
-  bridgehead:{world:[headX,bridgeTop(.105)+1.65,headZ],yaw:Math.atan2(-headDx,-headDz)-.56,pitch:-.43,moveOn:'bridgewalk'},
-  docksteps:{position:[.1,1.12],height:dockTop+1.65,yaw:-dockAngle-.2,pitch:-.14,moveOn:'walk'},
- boat:{position:[9.0,17.1],height:1.42,yaw:.56,pitch:-.092},
- walk:{position:[-2.1,-6.35],height:dockPavingHeight+1.65,yaw:Math.PI-dockAngle,pitch:-.27},
- bridge:{world:[-74,2.59,23],yaw:-1.70,pitch:-.027},
-  bridgewalk:{world:[bridgeWalkX,bridgeTop(bridgeWalkStart)+1.65,bridgeWalkZ],yaw:Math.atan2(-bridgeWalkDx,-bridgeWalkDz)-.40,pitch:-.135},
-  under:{world:[-26,1.30,42],yaw:-1.91,pitch:.008},
- aerial:{world:[-52,200,137],yaw:-.16,pitch:-.90}
+  boat:{position:[9.0,17.1],height:1.42,yaw:.56,pitch:-.092,moveOn:'boat'},
+  bridgewalk:{world:[bridgeWalkX,bridgeTop(bridgeWalkStart)+1.65,bridgeWalkZ],yaw:Math.atan2(-bridgeWalkDx,-bridgeWalkDz)-.40,pitch:-.135,moveOn:'bridgewalk'},
+  aerial:{world:[-52,200,137],yaw:-.16,pitch:-.90}
 };
 const defaultFov=.96;
-let mode='boat',eye,heading,angle,start=0,drag=null,mapTiles=0;
+let mode='walk',eye,heading,angle,start=0,drag=null,mapTiles=0;
 let flying=false,fov=defaultFov,goalFov=defaultFov,flySpeed=6,velocity=[0,0,0];
 function selectView(next){
  if(!cameraPresets[next])return;
   resetExposure();
  const preset=cameraPresets[next];
- mode=next;flying=next==='aerial'||next==='lakewide'||next==='park'||next==='river'||next==='landing';
+ mode=next;flying=next==='aerial';
  if(preset.world)eye=preset.world.slice();
  else{const [x,z]=dockWorld(...preset.position);eye=[x,preset.height,z];}
  syncEye();heading=preset.yaw;angle=preset.pitch;fov=goalFov=defaultFov;velocity=[0,0,0];
- document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===mode)));
+ $('view').value=mode;
  updateControls();
 }
 function updateControls(){
  $('fly').setAttribute('aria-pressed',String(flying));
- $('fly').textContent=flying?'自由飞行中 · F':'自由飞行 · F';
- $('flySpeed').textContent=flying?flySpeed.toFixed(flySpeed<10?1:0)+' m/s':'';
- $('hint').textContent=flying?'右键拖动环顾 · WASD 飞行 · Q/E 降/升 · 滚轮推进 · Shift＋滚轮变焦 · 右键＋滚轮调速'
-   :'右键拖动环顾 · WASD 移动 · 滚轮推进 · Shift＋滚轮变焦 · F 自由飞行';
+ $('fly').textContent=flying?'飞行中':'自由飞行';
+ $('hint').textContent=flying?'拖动环顾 · WASD 移动 · Q/E 升降 · 滚轮推进 · F 退出飞行'
+   :'拖动环顾 · WASD 移动 · 滚轮推进 · F 自由飞行';
+ $('fly').title=flying?'F 退出飞行 · 右键＋滚轮调速（'+flySpeed.toFixed(1)+' m/s）':'F 自由飞行';
 }
 function changeSpeed(factor){flySpeed=clamp(flySpeed*factor,.55,72);updateControls();}
 function toggleFly(){
@@ -90,26 +74,20 @@ const motionKeys=new Map([['arrowup','w'],['arrowleft','a'],['arrowdown','s'],['
 window.addEventListener('keydown',e=>{
  if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.code==='KeyH'){$('clean').click();return;}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(/SELECT|INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!['KeyB','KeyF','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE'].includes(e.code))return;
+ if(/SELECT|INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!['KeyF','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE'].includes(e.code))return;
  const key=motionKeys.get(e.key.toLowerCase())||e.key.toLowerCase();
- if(key==='b'&&!e.repeat){$('compare').click();e.preventDefault();}
- else if(key==='f'&&!e.repeat){toggleFly();e.preventDefault();}
+ if(key==='f'&&!e.repeat){toggleFly();e.preventDefault();}
  else if(key==='home'){selectView(mode);e.preventDefault();}
  else if(['w','a','s','d','q','e','shift'].includes(key)){keys.add(key);e.preventDefault();}
 });
 window.addEventListener('keyup',e=>{const key=e.key.toLowerCase();keys.delete(motionKeys.get(key)||key);});
 window.addEventListener('blur',()=>{keys.clear();drag=null;velocity=[0,0,0];});
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
- selectView(b.dataset.view);$('more').open=false;
-});
-for(const id of ['bakedPenumbra','stoneFinish','riserBounce','directionalLight','groundFinish'])$(id).onchange=()=>{
-  if(mirrorTarget)mirrorTarget.matrix=null;
-};
+$('view').onchange=()=>{selectView($('view').value);$('view').blur();};
 $('fly').onclick=toggleFly;
 $('resetCamera').onclick=()=>selectView(mode);
 $('clean').onclick=()=>{
   const clean=document.body.classList.toggle('clean');
-  $('clean').textContent=clean?'显示界面':'隐藏界面';
+  $('clean').textContent=clean?'显示界面':'隐藏界面';$('clean').setAttribute('aria-pressed',String(clean));
   $('clean').blur();
 };
 cv.oncontextmenu=e=>e.preventDefault();

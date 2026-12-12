@@ -20,11 +20,9 @@ async function init(){
  [bakedStonePixels,skyVisibilityPixels]=await Promise.all([
     unpack(bakedStoneLighting,Uint8Array),unpack(skyVisibilityData,Uint8Array)]);
  photoLights=bakeLake();bakedStonePixels=null;skyVisibilityPixels=null;bindLighting(photoLights);treeCards=prepareTreeCards();landscapeCards=await prepareLandscapeCards();
- timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');
- lightByBank[1]=bakedLighting;selectView('quay');document.body.dataset.renderer='ready';enableQuay();
- $('status').textContent='卫星底图加载中';
+ selectView('walk');document.body.dataset.renderer='ready';
  requestAnimationFrame(render);
  try{mapTiles=await loadSatellite();}catch{mapTiles=0;}
- if(!mapTiles)$('status').textContent='离线场景 · 外围卫星图暂不可用';
+ if(!mapTiles){$('status').textContent='外围卫星图暂不可用';$('status').hidden=false;}
 }
 init().catch(e=>{document.body.dataset.renderer='error';$('startup').textContent=e.message;$('status').textContent=e.message;console.error(e);});

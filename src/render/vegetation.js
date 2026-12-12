@@ -88,7 +88,7 @@ function chooseTrees(eye,forward,aspect=1,halfFov=.52){
         if(forward&&dot(relative,forward)<distance*limit-6.3)continue;
         if(distance>320)continue;
         const projected=4.55*tree[2]*tree[4]*cv.height/(2*halfFov*Math.max(distance,.1));
-        if(forward&&treeCards&&lightingControls.restored&&$('forestLOD').checked&&distance>60&&projected<(distantTrees.has(index)?59:48)){
+        if(forward&&treeCards&&lightingControls.restored&&distance>60&&projected<(distantTrees.has(index)?59:48)){
             distant.push(tree);distantTrees.add(index);ids.push(index+2000);continue;
         }
         distantTrees.delete(index);
@@ -142,32 +142,3 @@ function bindPhotoTextures(){
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,hdrTexture);
 }
 
-// Reflected camera has independent culling and instance buffers; main LOD untouched.
-let reflectionTreeBuffers=null,reflectionTreeKey=null,reflectionTreeCounts=[0,0];
-function drawReflectionPlants(p,eye,forward,aspect,halfFov){
- if(!reflectionTreeBuffers)reflectionTreeBuffers=[gl.createBuffer(),gl.createBuffer()];
- const levels=[[],[]],ids=[],limit=Math.cos(Math.atan(halfFov*Math.hypot(1,aspect)));
- for(const [index,tree] of TREE_LOCATIONS.entries()){
-   const r=[tree[0]-eye[0],packedInstance(tree).y+tree[2]*2-eye[1],tree[1]-eye[2]];
-   const d=Math.hypot(...r),radius=Math.max(6.3,4.6*tree[2]);
-   if(d>550+radius||dot(r,forward)<d*limit-radius)continue;
-   const lod=d<27?0:1;levels[lod].push(tree);ids.push(index+':'+lod);
- }
- const key=ids.join(',');
- if(key!==reflectionTreeKey){
-   levels.forEach((trees,lod)=>instances(trees,reflectionTreeBuffers[lod]));
-   reflectionTreeCounts=levels.map(t=>t.length);reflectionTreeKey=key;
- }
- function bindInstances(model,buffer){
-   gl.bindVertexArray(model.vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-   for(let i=0;i<2;i++)gl.vertexAttribPointer(4+i,4,gl.FLOAT,false,32,i*16);
- }
- for(let lod=0;lod<2;lod++)if(reflectionTreeCounts[lod]){
-   for(let part=0;part<3;part++){
-     const model=treeModels[lod][part];
-     bindInstances(model,reflectionTreeBuffers[lod]);
-     plantDraw(p,model,[17,19,18][part],reflectionTreeCounts[lod]);
-     bindInstances(model,treeBuffers[lod]);
-   }
- }
-}

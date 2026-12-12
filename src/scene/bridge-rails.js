@@ -32,7 +32,7 @@ function prepareRoundBalusters(){
  gl.enableVertexAttribArray(4);gl.vertexAttribDivisor(4,1);
 }
 function drawBridgeRails(program,eye,pass='main'){
- const useRound=pass==='main'&&$('roundRails').checked;
+ const useRound=pass==='main';
  for(const rail of bridgeRailGroups){
    if(pass==='shadow'){
      meshDraw(program,rail.detail,zero);
