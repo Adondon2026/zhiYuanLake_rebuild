@@ -39,5 +39,5 @@ function makeLake(){
     shore.face(far.slice().reverse(),'67714b',27,[0,1,0]);
  }
  buildWaterfront(shore,modules);buildPark(shore);makeCampus(shore);
- return [sat.finish(),shore.finish(),modules.finish(),wet.finish()];
+ return [sat.finish(),shore.finish(true),modules.finish(),wet.finish()];
 }
