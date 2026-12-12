@@ -16,10 +16,14 @@ function render(now){
  const halfFov=Math.tan(fov*.5);
  const reuse=accumulate&&phase===8;
  if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
- roamProfile?.vegetation(reuse);
+ // A planar reflection contributes only where an actual water triangle can
+ // intersect the main frustum. No visibility guess based on camera heading.
+ const waterVisible=!mirrorVisibilityCull||clipGeometryVisible(water,vp,tideOffset);
+ roamProfile?.vegetation(reuse,accumulate,waterVisible);
  bindLighting(photoLights);
- const mirror=drawLocalMirror(e,view,sun,w/h,right,up);
+ const mirror=waterVisible?drawLocalMirror(e,view,sun,w/h,right,up):null;
  roamProfile?.reflection();
+ roamProfile?.phase(reuse?'water':'solidGeometry');
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
@@ -39,6 +43,7 @@ function render(now){
  drawShore(main,vp);
  drawBridgeRails(main,e);
  if(Math.hypot(e[0]-dockOrigin[0],e[1],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
+ roamProfile?.phase('landscapeCards');
  drawLandscapeCards(vp,e,false);
  }
  gl.useProgram(main);
@@ -46,22 +51,26 @@ function render(now){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,mirror.color);
     i1(main,'mirrorAvailable',1);m4(main,'mirrorVP',mirror.matrix);
  }
+ if(!reuse)roamProfile?.phase('water');
  if(reuse){
    gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
    meshDraw(main,water,zero);
    gl.depthMask(true);gl.depthFunc(gl.LESS);
+   roamProfile?.phase('resolve');
    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
    gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
  }else{
- meshDraw(main,water,zero);meshDraw(main,farGround,zero);
+ meshDraw(main,water,zero);
+ roamProfile?.phase('farGround');meshDraw(main,farGround,zero);
+ roamProfile?.phase('sky');
  gl.depthMask(false);gl.useProgram(skyP);gl.bindVertexArray(empty);
  v3(skyP,'forward',view);v3(skyP,'right',right);v3(skyP,'up',up);v3(skyP,'sun',sun);f1(skyP,'aspect',w/h);i1(skyP,'materials',2);plantUniforms(skyP);i1(skyP,'hdrSky',11);i1(skyP,'directionalLight',Number(useDirectionalSky()));f1(skyP,'halfFov',halfFov);
  gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
  sceneUniforms(vegetationProgram,vp,e,sun,ship);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
- drawCalls=0;renderedTriangles=0;drawPlants(vegetationProgram,true);gl.disable(gl.BLEND);
- drawTreeCards(vp,e,view,right);
-  if(accumulate)finishSample(w,h);
+ drawCalls=0;renderedTriangles=0;drawPlants(vegetationProgram,true,true);gl.disable(gl.BLEND);
+ roamProfile?.phase('treeCards');drawTreeCards(vp,e,view,right);
+  if(accumulate){roamProfile?.phase('resolve');finishSample(w,h);}
  }
  roamProfile?.main();
  updateMaps(now);finishScreenshot();roamProfile?.end(now);

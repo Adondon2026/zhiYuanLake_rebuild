@@ -1,7 +1,27 @@
-# 漫游帧时间诊断
+# 漫游帧时间诊断 v2
 
-打开 http://127.0.0.1:8000/?profile=1 ，在同一地点等待卫星影像加载结束。先静止 10 秒，再原地转动视角 10 秒，再持续前进 10 秒。F12 控制台每五秒输出一条 [Roaming profile] JSON。测试时关闭开发者工具，之后再打开查看日志。保持窗口尺寸、画面质量和 FOV 不变。
+## 测试
 
-reuse/full 分别为静态历史复用和完整绘制。frame 为 requestAnimationFrame 间隔；cameraCPU 包含 resize 与人物物理；vegetationCPU 包含相机投影、历史准备及植被选择；reflectionCPU/mainCPU 为 CPU 提交时间；mapCPU 包括地图与截图。GPU 支持 EXT_disjoint_timer_query_webgl2 时，独立采样倒影和主渲染耗时，每六帧一次，异步读取，不支持则为 null。median/p95/max 均为毫秒，n 为样本数量。
+启动 start.bat 后访问 http://127.0.0.1:8000/?profile=1 。强制刷新（Ctrl+F5），等待卫星影像加载结束。保持画面质量、窗口大小和视野不变。在码头分别静止 10 秒、连续转头 15 秒、沿岸移动 15 秒。测试时关闭 DevTools，之后打开控制台，执行：
 
-已确定的结构性差异：静止八帧后复用静态场景；相机旋转后重绘全场景、筛选植被，可见集改变时重建实例缓冲；倒影每帧仍执行主场景复杂材质着色。70 度垂直 FOV 比旧版 55 度更宽。原地转头时冗余碰撞已移除。具体 CPU/GPU 耗时需要在真实设备上测量，不预设占比，不降低主画面或倒影分辨率。
+```js
+copy(JSON.stringify(roamingProfileReports(), null, 2))
+```
+
+粘贴结果即可。每 5 秒也会输出 [Roaming profile v2]，保留最近 60 条报告。
+
+## 统计口径
+
+- moving：相机姿态变化，完整绘制；settling：静止后尚在积累亚像素样本；reuse：静态场景复用。rAF 间隔关联上一帧，而非本帧姿态。fps 由区间内帧间隔求得。
+- gpuMs.stages：mirrorGeometry（岸景/桥/浮台倒影）、mirrorVegetation（倒影植被代理）、solidGeometry（岸景、桥梁、浮台）、landscapeCards（景观照片代理）、water（水面；reuse 时包括初始历史拷贝）、farGround（外围地面）、sky（天空）、treeMeshes（三维树木）、grass（草）、treeCards（远处树木代理）、resolve（历史合成/最终拷贝）。
+- 每八帧采样一次 GPU，分阶段顺序查询、异步读取，不同步等待；GPU disjoint 时丢弃未完成结果。缺失阶段不列出，缺失扩展时 GPU 统计为 null。各阶段的中位数不能直接相加视为总中位数。
+- CPU 提交时间不是 GPU 执行时间。GPU 查询边界自身可能增加少量开销，报告仅用于诊断。延迟返回的 GPU 样本可能跨五秒报告窗口。
+- median、p95、max 单位 ms，n 为样本量，mirrorVisiblePct 表示本帧是否通过水面视锥测试。
+
+## 本轮保画质优化
+
+实际水面三角形在主相机视锥外时跳过平面倒影 pass；三角形跨裁剪边界时保守保留，不依据相机朝向阈值或运动速度，不缓存旧倒影，不调整分辨率。可见水面仍为固定 800px 宽逐帧渲染。用 ?profile=1&mirrorCull=0 可禁用这项剔除作对照（刷新页面后生效）。
+
+## 后续决策
+
+前次实测完整主场景 GPU 中位数约 8–12 ms，倒影约 4–7 ms，CPU 常态每阶段约 0–0.1 ms。待细分数据确认瓶颈后再决定是烘焙实体表面的静态漫反射及阴影、减少植被透明重叠，还是建立倒影专用烘焙材质。保留随视角变化的镜面反射、天空和动态水面。尚未实现新的离线光照纹理。

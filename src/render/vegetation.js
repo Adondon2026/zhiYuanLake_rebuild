@@ -126,11 +126,12 @@ function plantDraw(p,model,material,count){
     drawCalls++;
     renderedTriangles+=model.count*count/3;
 }
-function drawPlants(p,grass){
+function drawPlants(p,grass,profile=false){
+    if(profile)roamProfile?.phase('treeMeshes');
     for(let lod=0;lod<2;lod++){
         for(let part=0;part<3;part++)plantDraw(p,treeModels[lod][part],[17,19,18][part],currentLOD[lod].length);
     }
-    if(grass)plantDraw(p,grassModel,20,grassCount);
+    if(grass){if(profile)roamProfile?.phase('grass');plantDraw(p,grassModel,20,grassCount);}
 }
 
 function bindPhotoTextures(){
