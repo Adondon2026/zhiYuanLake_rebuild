@@ -5,18 +5,22 @@ const responsiveEnabled=responsiveOptions.get('latency')!=='0';
 const responsiveQueueEnabled=responsiveEnabled&&responsiveOptions.get('queue')!=='0';
 const responsiveAdaptive=responsiveEnabled&&responsiveOptions.get('adaptive')!=='0';
 const responsiveTarget=Math.max(30,Math.min(144,Number(responsiveOptions.get('fps'))||60));
+const forcedScale=responsiveOptions.has('motionScale')?Math.max(.3,Math.min(1,Number(responsiveOptions.get('motionScale'))||1)):null;
 function createFrameBudget(target=60){
  const goal=1000/target;
- let scale=1,windowStart=0,lastChange=0,intervals=[],blocked=0,ticks=0,good=0;
+ let scale=1,idleStart=null,windowStart=0,lastChange=0,intervals=[],blocked=0,ticks=0,good=0;
  return {
-  reset(now){scale=1;windowStart=now;lastChange=now;intervals=[];blocked=0;ticks=0;good=0;},
+  reset(now){scale=1;idleStart=null;windowStart=now;lastChange=now;intervals=[];blocked=0;ticks=0;good=0;},
   observe(now,elapsed,busy,active){
    if(!windowStart)windowStart=now;
    if(!active){
-    // Restore the selected static quality after sustained inactivity.
-    if(now-lastChange>600){scale=1;lastChange=now;}
-    windowStart=now;intervals=[];blocked=0;ticks=0;good=0;return scale;
+    // Preserve the learned motion budget across stops. Only the actual
+    // display resolution returns to full after sustained inactivity.
+    if(idleStart===null)idleStart=now;
+    windowStart=now;intervals=[];blocked=0;ticks=0;good=0;
+    return now-idleStart>=400?1:scale;
    }
+   idleStart=null;
    ticks++;if(busy)blocked++;
    if(elapsed>0&&elapsed<250)intervals.push(elapsed);
    if(now-windowStart<600||ticks<8)return scale;
@@ -78,7 +82,7 @@ function responsiveBegin(now){
  // back-pressure event prevented a submission.
  const submittedGap=lastSubmitted?now-lastSubmitted:interval;
  const observed=busy?interval:submittedGap;
- const next=responsiveAdaptive?frameBudget.observe(now,observed,busy,active):1;
+ const next=forcedScale!==null?(active?forcedScale:1):responsiveAdaptive?frameBudget.observe(now,observed,busy,active):1;
  if(busy){skippedFrames++;return false;}
  renderScale=next;
  // Reflections remain current every submitted frame, at a matching pixel budget.
@@ -104,11 +108,11 @@ function metric(a){
 }
 function responsiveStats(){
  return {enabled:responsiveEnabled,adaptive:responsiveAdaptive,queue:queueAvailable,targetFPS:responsiveTarget,
-  renderScale,mirrorScale,canvas:[cv.width,cv.height],mirror:mirrorTarget?[mirrorTarget.width,mirrorTarget.height]:null,
+  renderScale,mirrorScale,learnedMotionScale:frameBudget.scale,forcedScale,canvas:[cv.width,cv.height],mirror:mirrorTarget?[mirrorTarget.width,mirrorTarget.height]:null,
   submittedFrames,skippedFrames,completedFrames,pendingGPU:gpuFrames.length,
   callbackMs:metric(callbackIntervals),submittedMs:metric(submittedIntervals),
   fenceObservedMs:metric(fenceLatency),inputToSubmitMs:metric(inputSubmitAge),
-  baked:!!bakedWorld,bake:bakedWorldStats};
+  baked:!!bakedWorld,bake:bakedWorldStats?JSON.parse(JSON.stringify(bakedWorldStats)):null};
 }
 window.roamingStatus=()=>responsiveStats();
 document.addEventListener('visibilitychange',()=>{

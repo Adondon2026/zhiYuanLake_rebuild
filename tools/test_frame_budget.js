@@ -10,8 +10,11 @@ for(let i=0;i<160;i++){now+=30;b.observe(now,30,i%4===0,true);}
 assert.ok(b.scale<=.6&&b.scale>=.45);
 for(let i=0;i<400;i++){now+=30;b.observe(now,30,true,true);}
 assert.equal(b.scale,.45);
-for(let i=0;i<100;i++){now+=12;b.observe(now,12,false,false);}
-assert.equal(b.scale,1);
+let idleScale;
+for(let i=0;i<100;i++){now+=12;idleScale=b.observe(now,12,false,false);}
+assert.equal(idleScale,1);
+assert.equal(b.scale,.45);
+now+=12;assert.equal(b.observe(now,12,false,true),.45);
 b.reset(now);
 for(let i=0;i<1000;i++){now+=12;b.observe(now,12,false,true);}
 assert.equal(b.scale,1);
