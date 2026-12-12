@@ -3,8 +3,10 @@ const mirrorPool=new Map();
 let mirrorPose=null,mirrorMotionAt=-Infinity,mirrorUpdates=0;
 function drawLocalMirror(e,view,sun,aspect,now){
  const setting=$('reflectMode').value;
- if(setting==='bank'||!lightingControls.restored||e[1]>47||e[1]<waterLevel+tideOffset+.025||
-     e[0]<-410||e[0]>98||e[2]<-113||e[2]>105||view[1]>.68){
+ const realtime=setting==='live'||setting==='proxy';
+ if(setting==='bank'||e[1]<waterLevel+tideOffset+.025||
+    (!realtime&&(!lightingControls.restored||e[1]>47||
+     e[0]<-410||e[0]>98||e[2]<-113||e[2]>105||view[1]>.68))){
    if(mirrorTarget)mirrorTarget.matrix=null;
    mirrorPose=null;return null;
  }
@@ -14,7 +16,7 @@ function drawLocalMirror(e,view,sun,aspect,now){
  if(motion)mirrorMotionAt=now;
  mirrorPose={eye:e.slice(),view:view.slice(),fov};
  const moving=now-mirrorMotionAt<180;
- const width=live?800:moving?256:480,height=Math.max(96,Math.round(width/aspect));
+ const width=realtime?800:moving?256:480,height=Math.max(96,Math.round(width/aspect));
  const key=width+'x'+height;
  let t=mirrorPool.get(key);
  if(!t){
@@ -32,7 +34,8 @@ function drawLocalMirror(e,view,sun,aspect,now){
    dot(t.view,view)<(live?.99998:.999995)||Math.abs(fov-t.fov)>.001;
  mirrorTarget=t;
  const interval=live?0:(gpuMs!=null&&gpuMs>28?66:gpuMs!=null&&gpuMs>19?50:33);
- if(!moved||(!invalid&&moving&&now-t.updated<interval))return t;
+ // Reuse the allocation, never the old image in realtime modes.
+ if(!realtime&&(!moved||(!invalid&&moving&&now-t.updated<interval)))return t;
  const pivot=[e[0],2*(waterLevel+tideOffset)-e[1],e[2]],direction=[view[0],-view[1],view[2]];
  t.aspect=aspect;t.eye=e.slice();t.view=view.slice();t.fov=fov;t.lighting=photoLights;
  t.tide=tideOffset;t.refined=refined;t.directional=useDirectionalSky();t.updated=now;
@@ -42,13 +45,16 @@ function drawLocalMirror(e,view,sun,aspect,now){
  gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
  sceneUniforms(main,t.matrix,pivot,sun,[10000,0,10000],1);i1(main,'mirrorPass',1);
  drawShore(main);drawBridgeRails(main,e,'reflection');
- if(Math.hypot(e[0]-dockOrigin[0],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
- drawLandscapeCards(t.matrix,e,true);
+ if(realtime||Math.hypot(e[0]-dockOrigin[0],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
+ drawLandscapeCards(t.matrix,realtime?pivot:e,true);
+ const right=[Math.cos(heading),0,-Math.sin(heading)];
  if(live){
-   sceneUniforms(vegetationProgram,t.matrix,e,sun,[10000,0,10000],1);
-   i1(vegetationProgram,'mirrorPass',1);drawPlants(vegetationProgram,false);
+   sceneUniforms(vegetationProgram,t.matrix,pivot,sun,[10000,0,10000],1);
+   i1(vegetationProgram,'mirrorPass',1);
+   drawReflectionPlants(vegetationProgram,pivot,direction,aspect,Math.tan((fov+.095)*.5));
+ }else{
+   drawTreeCards(t.matrix,realtime?pivot:e,realtime?direction:view,right,true,true);
  }
- drawTreeCards(t.matrix,e,view,[Math.cos(heading),0,-Math.sin(heading)],true,!live);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);mirrorUpdates++;
  return t;
 }
