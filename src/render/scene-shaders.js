@@ -779,6 +779,8 @@ if(reflection==1){
        vec2 uv=raw+slope*vec2(.55,1.4)*distortion;
        if(clip.w>.04&&all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
           planar=texture(mirrorMap,uv);
+          // Filtering against transparent black weights RGB by coverage.
+          if(planar.a>.001)planar.rgb=clamp(planar.rgb/planar.a,0.,1.);
           float edge=smoothstep(0.,.065,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
           mirrorCoverage=edge;planar.a*=edge;
        }
