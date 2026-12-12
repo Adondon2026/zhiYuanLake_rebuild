@@ -62,8 +62,8 @@ function bankSurface(u,v){
   const {wall,top}=quayProfile(u);
   return dockPavingHeight+(top-dockPavingHeight)*smooth01(1+(v-wall+.72)/5.6);
 }
-function drawShore(program){
-  meshDraw(program,shoreWorld,zero);
+function drawShore(program,vp=null){
+   meshDrawVisible(program,shoreWorld,zero,vp);
   meshDraw(program,quayMeshes[Number(refined)],zero);
 }
 function buildMeasuredQuay(mesh){
