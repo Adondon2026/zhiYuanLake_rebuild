@@ -420,8 +420,8 @@ if(M==21.){
   float panelFade=1.-smoothstep(.07,.30,aa);
   // Charlotte Baglioni / Poly Haven, Concrete Pavement 02, CC0.
   // https://polyhaven.com/a/concrete_pavement_02
-  vec4 scan=texture(scanMaps,vec3(panel,12.),-.32);
-  vec3 surface=pow(scan.rgb,vec3(2.2))*vec3(1.02,1.16,1.30);
+  vec4 scan=texture(scanMaps,vec3(C.xy*vec2(.83,.93)+vec2(.38,.71),12.),-.28);
+  vec3 surface=pow(scan.rgb,vec3(2.2))*vec3(.95,1.05,1.15);
   vec2 bake=vec2(1.,0.);
   if(bakedPenumbra==1||stoneFinish==1)bake=texture(ambientMap,bridgeLightUV(C)).rg;
   float slateWear=stoneFinish==1 ? (.89-.24*bake.g) : 1.;

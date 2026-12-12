@@ -73,4 +73,4 @@ function bakeMap(width,height,filter,clear,render,format=gl.RGBA8){
     }
     return texture;
 }
-function resize(){let d=Math.min(devicePixelRatio||1,1.25)*.85,w=Math.max(1,Math.round(cv.clientWidth*d)),h=Math.max(1,Math.round(cv.clientHeight*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} }
+function resize(){let d=Math.min(devicePixelRatio||1,1.25)*settings.quality,w=Math.max(1,Math.round(cv.clientWidth*d)),h=Math.max(1,Math.round(cv.clientHeight*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} }

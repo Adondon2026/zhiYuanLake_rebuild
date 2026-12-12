@@ -1,124 +1,172 @@
-const keys=new Set();
- const bridgeWalkDeck=bridgeDecks[0].p;
- const bridgeWalkStart=.17,bridgeWalkAcross=.28;
- const bridgeEntry=add(mul(bridgeWalkDeck[0],1.-bridgeWalkAcross),mul(bridgeWalkDeck[1],bridgeWalkAcross));
- const bridgeExit=add(mul(bridgeWalkDeck[3],1.-bridgeWalkAcross),mul(bridgeWalkDeck[2],bridgeWalkAcross));
- const [bridgeWalkX,bridgeWalkZ]=add(mul(bridgeEntry,1.-bridgeWalkStart),mul(bridgeExit,bridgeWalkStart));
- const [bridgeWalkDx,bridgeWalkDz]=sub(bridgeExit,bridgeEntry);
- const cameraPresets={
-  walk:{position:[-2.1,-6.35],height:dockPavingHeight+1.65,yaw:Math.PI-dockAngle,pitch:-.27,moveOn:'walk'},
-  pontoon:{position:[-2.67,1.25],height:dockTop+1.65,yaw:Math.PI-dockAngle+.25,pitch:-.50,moveOn:'walk'},
-  boat:{position:[9.0,17.1],height:1.42,yaw:.56,pitch:-.092,moveOn:'boat'},
-  bridgewalk:{world:[bridgeWalkX,bridgeTop(bridgeWalkStart)+1.65,bridgeWalkZ],yaw:Math.atan2(-bridgeWalkDx,-bridgeWalkDz)-.40,pitch:-.135,moveOn:'bridgewalk'},
-  aerial:{world:[-52,200,137],yaw:-.16,pitch:-.90}
-};
-const defaultFov=.96;
-let mode='walk',eye,heading,angle,start=0,drag=null,mapTiles=0;
-let flying=false,fov=defaultFov,goalFov=defaultFov,flySpeed=6,velocity=[0,0,0];
-function selectView(next){
- if(!cameraPresets[next])return;
-  resetExposure();
- const preset=cameraPresets[next];
- mode=next;flying=next==='aerial';
- if(preset.world)eye=preset.world.slice();
- else{const [x,z]=dockWorld(...preset.position);eye=[x,preset.height,z];}
- syncEye();heading=preset.yaw;angle=preset.pitch;fov=goalFov=defaultFov;velocity=[0,0,0];
- $('view').value=mode;
- updateControls();
+// Minecraft-style controller. Physical feet, visual eye and input are separate.
+const keys=new Set(),physicsStep=1/120,defaultFov=70*Math.PI/180;
+let start=0,mapTiles=0,heading=0,angle=0,fov=defaultFov,eye=[0,1.58,0],flying=false;
+let feet=[0,0,0],previousFeet=feet.slice(),vy=0,grounded=false,velocity=[0,0],sneaking=false,sprinting=false;
+let jumpRequested=false,lastSpace=-Infinity,lastW=-Infinity,tapSprint=false,physicsRemainder=0;
+let stride=0,bobAmount=0,eyeHeight=1.58,landingDip=0,screen=null,hudHidden=false,shotRequested=false;
+const settings={sensitivity:1,fov:70,bob:true,flightSpeed:10,quality:.85};
+try{const saved=JSON.parse(localStorage.getItem('zhiyuan-roam-v1')||'{}');
+ for(const [k,min,max] of [['sensitivity',.25,2.5],['fov',50,90],['flightSpeed',3,35],['quality',.65,1]])if(Number.isFinite(saved[k]))settings[k]=Math.max(min,Math.min(max,saved[k]));
+ if(typeof saved.bob==='boolean')settings.bob=saved.bob;
+}catch{}
+function cameraDirection(pitch=angle){const cp=Math.cos(pitch);return [-Math.sin(heading)*cp,Math.sin(pitch),-Math.cos(heading)*cp];}
+function resetMotion(){keys.clear();velocity=[0,0];vy=0;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
+function requestLock(){if(document.pointerLockElement===cv)return;try{const result=cv.requestPointerLock();if(result?.catch)result.catch(()=>{$('notice').textContent='点击场景重新捕获鼠标';});}catch{$('notice').textContent='浏览器未允许鼠标捕获';}}
+function setScreen(next,relock=false){
+ screen=next;resetMotion();
+ for(const name of ['settings','pause','map'])$(name).hidden=next!==name;
+ if(next){if(document.pointerLockElement===cv)document.exitPointerLock();if(next==='map')openWorldMap();}
+ else if(relock)requestLock();
+ updateHud();
 }
-function updateControls(){
- $('fly').setAttribute('aria-pressed',String(flying));
- $('fly').textContent=flying?'飞行中':'自由飞行';
- $('hint').textContent=flying?'拖动环顾 · WASD 移动 · Q/E 升降 · 滚轮推进 · F 退出飞行'
-   :'拖动环顾 · WASD 移动 · 滚轮推进 · F 自由飞行';
- $('fly').title=flying?'F 退出飞行 · 右键＋滚轮调速（'+flySpeed.toFixed(1)+' m/s）':'F 自由飞行';
+function updateHud(){
+ const locked=document.pointerLockElement===cv;
+ $('hud').hidden=hudHidden||!!screen;
+ $('capture').hidden=locked||!!screen||hudHidden;
+ $('state').textContent=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ $('notice').textContent='';
 }
-function changeSpeed(factor){flySpeed=clamp(flySpeed*factor,.55,72);updateControls();}
-function toggleFly(){
- if(flying&&mode!=='aerial'){selectView(mode);return;}
- if(flying){selectView('boat');return;}
- flying=true;velocity=[0,0,0];updateControls();
+function toggleFlight(){flying=!flying;vy=0;velocity=[0,0];jumpRequested=false;grounded=false;bobAmount=0;landingDip=0;updateHud();}
+function teleportTo(x,z){
+ x=clamp(x,-774,774);z=clamp(z,-379,379);
+ let y=groundAt(x,z);
+ if(y!==null&&blockedAt(x,y,z,1.75)){
+  let found=null;
+  for(let r=.5;r<=4&&!found;r+=.5)for(let i=0;i<12;i++){
+   const a=i*Math.PI/6,xx=x+r*Math.cos(a),zz=z+r*Math.sin(a),h=groundAt(xx,zz);
+   if(h!==null&&!blockedAt(xx,h,zz,1.75)){found=[xx,h,zz];break;}
+  }
+  if(found)[x,y,z]=found;else y=null;
+ }
+ flying=y===null;feet=[x,y===null?waterLevel+.15:y,z];previousFeet=feet.slice();
+ grounded=!flying;eyeHeight=1.58;bobAmount=landingDip=0;resetMotion();resetExposure();updateHud();
 }
-function placeCamera(offset){
- const p=add(eye,offset);
+function spawnPlayer(){const [x,z]=dockWorld(-2.1,-6.35);heading=Math.PI-dockAngle;angle=-.035;teleportTo(x,z);}
+function moveHorizontal(dx,dz,height){
+ const before=feet.slice();
+ function attempt(x,z){
+  if(Math.abs(x)>774||Math.abs(z)>379)return false;
+  let y=feet[1],support=groundAt(x,z,y+stepHeight);
+  if(grounded&&sneaking&&(support===null||support<y-.34))return false;
+  if(grounded&&support!==null&&support>y)y=support;
+  if(blockedAt(x,y,z,height,feet))return false;
+  feet[0]=x;feet[2]=z;feet[1]=y;return true;
+ }
+ if(!attempt(feet[0]+dx,feet[2]+dz)){attempt(feet[0]+dx,feet[2]);attempt(feet[0],feet[2]+dz);}
+ return Math.hypot(feet[0]-before[0],feet[2]-before[2]);
+}
+function tickPlayer(dt){
+ previousFeet=feet.slice();
+ const forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
+ const mag=Math.max(1,Math.hypot(forward,side));
+ sneaking=!flying&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+ sprinting=!sneaking&&forward>0&&(keys.has('ControlLeft')||keys.has('ControlRight')||tapSprint);
+ const speed=flying?settings.flightSpeed*(sprinting?2:1):sneaking?1.1:sprinting?5:2;
+ const vx=(-Math.sin(heading)*forward+Math.cos(heading)*side)*speed/mag,
+       vz=(-Math.cos(heading)*forward-Math.sin(heading)*side)*speed/mag;
+ const blend=1-Math.exp(-dt*(flying?19:grounded?28:9));
+ velocity[0]+=(vx-velocity[0])*blend;velocity[1]+=(vz-velocity[1])*blend;
+ if(!forward&&!side&&Math.hypot(...velocity)<.015)velocity=[0,0];
+ let traveled=0;
+ const bodyHeight=sneaking?1.32:1.75;
  if(flying){
-   eye=[clamp(p[0],-365,365),clamp(p[1],waterLevel+tideOffset+.10,280),clamp(p[2],-230,210)];
-   return;
- }
- const [x,,z]=p,[u,v]=dockLocal(x,z);
- const moveOn=cameraPresets[mode].moveOn||mode;
- if(moveOn==='walk'){
-   if((v<bankEdge(u)&&v>=-8.2&&u>=-13&&u<=22)||onFloat(u,v))eye=[x,shoreHeight(v,u)+1.65,z];
-  }else if(moveOn==='bridgewalk'){
-    for(const {p} of bridgeDecks){
-      const {t,side}=bridgeCoordinates(p,x,z),inset=Math.max(.047,approachInset(t)+.015);
-      if(t < -bridgeApproach || t > 1+bridgeApproach || side <= inset || side >= 1-inset)continue;
-      eye=[x,bridgeTop(t)+1.65,z];
-      break;
-    }
-  }else if(isWater(x,z)&&!onFloat(u,v)&&!behindQuay(u,v)&&boatCanMove(x,z,eye[1]))eye=[x,eye[1],z];
-}
-function move(dt,right,view){
- const w=Number(keys.has('w'))-Number(keys.has('s')),a=Number(keys.has('d'))-Number(keys.has('a'));
- const h=flying?Number(keys.has('e'))-Number(keys.has('q')):0;
- const direction=flying?view:[-Math.sin(heading),0,-Math.cos(heading)];
- const movement=add(add(mul(direction,w),mul(right,a)),[0,h,0]);
- const speed=(flying?flySpeed:1.75)*(keys.has('shift')?(flying?2.6:2.15):1);
- const desired=mul(movement,speed/Math.max(1,Math.hypot(...movement)));
- if(!flying){if(w||a)placeCamera(mul(desired,dt));return;}
- const blend=1.-Math.exp(-dt*((w||a||h)?18:24));
- velocity=add(velocity,mul(sub(desired,velocity),blend));
- if(Math.hypot(...velocity)>.015)placeCamera(mul(velocity,dt));
-}
-const motionKeys=new Map([['arrowup','w'],['arrowleft','a'],['arrowdown','s'],['arrowright','d']]);
-window.addEventListener('keydown',e=>{
- if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.code==='KeyH'){$('clean').click();return;}
- if(e.ctrlKey||e.metaKey||e.altKey)return;
- if(/SELECT|INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!['KeyF','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE'].includes(e.code))return;
- const key=motionKeys.get(e.key.toLowerCase())||e.key.toLowerCase();
- if(key==='f'&&!e.repeat){toggleFly();e.preventDefault();}
- else if(key==='home'){selectView(mode);e.preventDefault();}
- else if(['w','a','s','d','q','e','shift'].includes(key)){keys.add(key);e.preventDefault();}
-});
-window.addEventListener('keyup',e=>{const key=e.key.toLowerCase();keys.delete(motionKeys.get(key)||key);});
-window.addEventListener('blur',()=>{keys.clear();drag=null;velocity=[0,0,0];});
-$('view').onchange=()=>{selectView($('view').value);$('view').blur();};
-$('fly').onclick=toggleFly;
-$('resetCamera').onclick=()=>selectView(mode);
-$('clean').onclick=()=>{
-  const clean=document.body.classList.toggle('clean');
-  $('clean').textContent=clean?'显示界面':'隐藏界面';$('clean').setAttribute('aria-pressed',String(clean));
-  $('clean').blur();
-};
-cv.oncontextmenu=e=>e.preventDefault();
-cv.onpointerdown=e=>{
- e.preventDefault();drag={id:e.pointerId,button:e.button,x:e.clientX,y:e.clientY};
- cv.setPointerCapture(e.pointerId);
-};
-cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
-cv.onpointermove=e=>{
- if(drag?.id!==e.pointerId)return;
- const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
- drag.x=e.clientX;drag.y=e.clientY;
- if(drag.button===1&&flying){
-   const right=[Math.cos(heading),0,-Math.sin(heading)],forward=cameraDirection();
-   const size=clamp(flySpeed*.007, .018,.48);
-   placeCamera(mul(add(mul(right,-dx),mul(cross(right,forward),dy)),size));
+  const rise=Number(keys.has('Space'))-Number(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+  feet[0]=clamp(feet[0]+velocity[0]*dt,-774,774);feet[2]=clamp(feet[2]+velocity[1]*dt,-379,379);
+  feet[1]=clamp(feet[1]+rise*speed*dt,waterLevel+.05,280);
+  vy=0;grounded=false;
  }else{
-   const rate=.0038*fov/defaultFov;
-   heading-=dx*rate;angle=clamp(angle-dy*rate,-1.54,1.54);
+  traveled=moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
+  let floor=groundAt(feet[0],feet[2],feet[1]+(grounded?stepHeight:.025));
+  if(jumpRequested&&grounded){vy=Math.sqrt(2*12*.65);grounded=false;}
+  if(!grounded||floor===null||feet[1]-floor>.08){grounded=false;vy-=12*dt;}
+  else if(vy<=0){feet[1]=floor;vy=0;}
+  const oldY=feet[1],next=oldY+vy*dt;
+  if(vy>0){
+   const ceiling=ceilingAt(feet[0],feet[2],oldY+bodyHeight,next+bodyHeight);
+   if(Number.isFinite(ceiling)){feet[1]=ceiling-bodyHeight-.015;vy=0;}else feet[1]=next;
+  }else{
+   floor=groundAt(feet[0],feet[2],oldY+.025);
+   if(floor!==null&&next<=floor){if(!grounded&&vy<-1.5)landingDip=Math.min(.07,-vy*.014);feet[1]=floor;grounded=true;vy=0;}
+   else feet[1]=next;
+  }
+  if(feet[1]<waterLevel-.08&&isWater(feet[0],feet[2])){flying=true;feet[1]=waterLevel+.08;vy=0;grounded=false;updateHud();}
+  else if(feet[1]<-4){feet[1]=.04;vy=0;flying=true;updateHud();}
  }
-};
-function cameraDirection(){const cp=Math.cos(angle);return [-Math.sin(heading)*cp,Math.sin(angle),-Math.cos(heading)*cp];}
-cv.addEventListener('wheel',e=>{
- e.preventDefault();
- const scroll=clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?cv.clientHeight:1),-360,360);
- if(e.shiftKey||e.ctrlKey){goalFov=clamp(goalFov*Math.exp(scroll*.00165),.36,1.37);return;}
- if(flying&&drag?.button===2){changeSpeed(Math.exp(-scroll*.003));return;}
- const distance=-scroll*(flying?Math.max(.013,flySpeed*.013):.014);
- const direction=flying?cameraDirection():[-Math.sin(heading),0,-Math.cos(heading)];
- const count=Math.max(1,Math.ceil(Math.abs(distance)/(flying?4:.20)));
- const offset=mul(direction,distance/count);
- for(let i=0;i<count;i++)placeCamera(offset);
-},{passive:false});
-
+ jumpRequested=false;
+ if(!flying&&grounded)stride+=traveled/(sprinting?.92:.72)*Math.PI;
+ const target=settings.bob&&!flying&&grounded?Math.min(1,traveled/dt/(sprinting?5:2))*(sprinting?1.35:1):0;
+ bobAmount+=(target-bobAmount)*(1-Math.exp(-dt*13));if(bobAmount<.0001)bobAmount=0;
+ const desiredEye=sneaking?1.22:1.58;
+ eyeHeight+=(desiredEye-eyeHeight)*(1-Math.exp(-dt*18));if(Math.abs(eyeHeight-desiredEye)<.0001)eyeHeight=desiredEye;
+ landingDip*=Math.exp(-dt*14);if(landingDip<.0001)landingDip=0;
+}
+function cameraFrame(dt){
+ if(document.pointerLockElement===cv&&!screen){
+  physicsRemainder+=Math.min(dt,.15);
+  while(physicsRemainder>=physicsStep){tickPlayer(physicsStep);physicsRemainder-=physicsStep;}
+ }else{previousFeet=feet.slice();bobAmount*=Math.exp(-dt*18);if(bobAmount<.0001)bobAmount=0;}
+ const alpha=physicsRemainder/physicsStep;
+ const p=previousFeet.map((v,i)=>v+(feet[i]-v)*alpha);
+ const right0=[Math.cos(heading),0,-Math.sin(heading)],bob=settings.bob&&!flying?bobAmount:0;
+ const lateral=Math.sin(stride)*.018*bob,vertical=(1-Math.cos(stride*2))*.018*bob-landingDip;
+ eye=add([p[0],p[1]+eyeHeight+vertical,p[2]],mul(right0,lateral));
+ const view=cameraDirection(clamp(angle+Math.sin(stride*2)*.0025*bob,-1.54,1.54));
+ const up0=cross(right0,view),roll=Math.sin(stride)*.006*bob;
+ const right=add(mul(right0,Math.cos(roll)),mul(up0,Math.sin(roll))),up=cross(right,view);
+ const targetFov=(settings.fov+(sprinting&&!flying?5:0))*Math.PI/180;
+ fov+=(targetFov-fov)*(1-Math.exp(-dt*10));if(Math.abs(fov-targetFov)<1e-6)fov=targetFov;
+ $('state').textContent=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ return {e:eye,view,right,up};
+}
+cv.addEventListener('click',()=>{if(!screen&&document.body.dataset.renderer==='ready')requestLock();});
+document.addEventListener('pointerlockchange',()=>{
+ if(document.pointerLockElement!==cv){resetMotion();if(!screen&&document.body.dataset.renderer==='ready')setScreen('pause');}
+ updateHud();
+});
+document.addEventListener('pointerlockerror',()=>{$('notice').textContent='鼠标捕获失败，请重新点击场景';});
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement!==cv||screen)return;
+ const gain=.0022*settings.sensitivity;heading-=e.movementX*gain;angle=clamp(angle-e.movementY*gain,-1.54,1.54);
+});
+window.addEventListener('keydown',e=>{
+ if(document.body.dataset.renderer!=='ready')return;
+ const code=e.code;
+ if(['KeyE','KeyJ','KeyM','Escape','F1','F2','Space','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(code))e.preventDefault();
+ if(!e.repeat){
+  if(code==='F1'){hudHidden=!hudHidden;updateHud();return;}
+  if(code==='F2'&&!screen){shotRequested=true;return;}
+  if(code==='KeyE'){setScreen(screen==='settings'?null:'settings',screen==='settings');return;}
+  if(code==='KeyJ'||code==='KeyM'){setScreen(screen==='map'?null:'map',screen==='map');return;}
+  if(code==='Escape'){if(screen)setScreen(null,true);else setScreen('pause');return;}
+ }
+ if(screen||document.pointerLockElement!==cv)return;
+ keys.add(code);if(e.repeat)return;
+ const now=performance.now();
+ if(code==='Space'){
+  if(now-lastSpace<260){toggleFlight();lastSpace=-Infinity;}
+  else{lastSpace=now;if(!flying)jumpRequested=true;}
+ }
+ if(code==='KeyW'){if(now-lastW<270)tapSprint=true;lastW=now;}
+});
+window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyW')tapSprint=false;});
+window.addEventListener('blur',()=>{resetMotion();});
+document.addEventListener('visibilitychange',resetMotion);
+cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener('wheel',e=>{if(!flying||screen||document.pointerLockElement!==cv)return;e.preventDefault();settings.flightSpeed=clamp(settings.flightSpeed*Math.exp(-e.deltaY*.0015),3,35);$('flightSpeed').value=settings.flightSpeed;syncSettings();},{passive:false});
+function syncSettings(){
+ for(const k of ['sensitivity','fov','flightSpeed','quality']){$(k+'Value').textContent=k==='quality'?Math.round(settings[k]*100)+'%':k==='fov'?Math.round(settings[k])+'°':settings[k].toFixed(1);}
+ try{localStorage.setItem('zhiyuan-roam-v1',JSON.stringify(settings));}catch{}
+ resetExposure();
+}
+for(const k of ['sensitivity','fov','flightSpeed','quality']){$(k).value=settings[k];$(k).oninput=()=>{settings[k]=+$(k).value;syncSettings();};}
+$('bob').checked=settings.bob;$('bob').onchange=()=>{settings.bob=$('bob').checked;syncSettings();};
+for(const b of document.querySelectorAll('[data-resume]'))b.onclick=()=>setScreen(null,true);
+$('pauseSettings').onclick=()=>setScreen('settings');$('pauseMap').onclick=()=>setScreen('map');
+$('respawn').onclick=()=>{spawnPlayer();setScreen(null,true);};
+$('capture').onclick=()=>requestLock();
+$('mini').onclick=()=>setScreen('map');
+syncSettings();
+function finishScreenshot(){
+ if(!shotRequested)return;shotRequested=false;
+ cv.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='zhiyuan-lake-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+}

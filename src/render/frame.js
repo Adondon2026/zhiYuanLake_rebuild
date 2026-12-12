@@ -7,20 +7,15 @@ function render(now){
  const dt=Math.min(.15,elapsed);
  resize();
  const w=cv.width,h=cv.height,sun=photographicSun();
- fov+=(goalFov-fov)*(1.-Math.exp(-dt*20));
- const view=cameraDirection(),right=[Math.cos(heading),0,-Math.sin(heading)];
- // Bounded substeps keep collision checks reliable without slowing normal navigation.
- const steps=Math.max(1,Math.ceil(dt/.025));
- for(let i=0;i<steps;i++)move(dt/steps,right,view);
- const e=eye;
+ const {e,view,right,up}=cameraFrame(dt);
  const projection=perspective(fov,w/h,clamp((e[1]-5.)*.032,.09,3.),1000);
-  const accumulate=beginSample(w,h,e,view,projection);
-  const vp=mm(projection,look(e,add(e,view)));
+  const accumulate=beginSample(w,h,e,view,projection,up);
+  const vp=mm(projection,look(e,add(e,view),up));
  const halfFov=Math.tan(fov*.5);
  const reuse=accumulate&&phase===8;
  if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
  bindLighting(photoLights);
- const mirror=drawLocalMirror(e,view,sun,w/h);
+ const mirror=drawLocalMirror(e,view,sun,w/h,right,up);
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
@@ -57,12 +52,13 @@ function render(now){
  }else{
  meshDraw(main,water,zero);meshDraw(main,farGround,zero);
  gl.depthMask(false);gl.useProgram(skyP);gl.bindVertexArray(empty);
- v3(skyP,'forward',view);v3(skyP,'right',right);v3(skyP,'up',cross(right,view));v3(skyP,'sun',sun);f1(skyP,'aspect',w/h);i1(skyP,'materials',2);plantUniforms(skyP);i1(skyP,'hdrSky',11);i1(skyP,'directionalLight',Number(useDirectionalSky()));f1(skyP,'halfFov',halfFov);
+ v3(skyP,'forward',view);v3(skyP,'right',right);v3(skyP,'up',up);v3(skyP,'sun',sun);f1(skyP,'aspect',w/h);i1(skyP,'materials',2);plantUniforms(skyP);i1(skyP,'hdrSky',11);i1(skyP,'directionalLight',Number(useDirectionalSky()));f1(skyP,'halfFov',halfFov);
  gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
  sceneUniforms(vegetationProgram,vp,e,sun,ship);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  drawCalls=0;renderedTriangles=0;drawPlants(vegetationProgram,true);gl.disable(gl.BLEND);
  drawTreeCards(vp,e,view,right);
   if(accumulate)finishSample(w,h);
  }
+ updateMaps(now);finishScreenshot();
  requestAnimationFrame(render);
 }

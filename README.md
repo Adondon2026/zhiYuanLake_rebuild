@@ -4,33 +4,29 @@
 
 ## 运行
 
-需要 Python 3.8+ 和支持 WebGL 2 的浏览器。
+Python 3.8+；支持 WebGL 2 与 Pointer Lock 的桌面浏览器。
 
 ```bash
 python tools/serve.py
 ```
 
-打开 http://127.0.0.1:8000/ 。在线卫星影像需要网络，湖区本地建模可离线运行。
+打开 http://127.0.0.1:8000/ ，点击场景捕获鼠标。
 
-选择码头、浮台、湖面、石桥或鸟瞰作为起点；拖动环顾、WASD 移动、滚轮推进。F 切换自由飞行，Q/E 升降，Shift 加速；Shift＋滚轮变焦，飞行时右键＋滚轮调速。Home 复位，H 隐藏界面。退出飞行返回当前漫游起点（鸟瞰退出时返回湖面）。
+## 操作
 
-## 开发
+Minecraft 创造模式式交互：鼠标环顾，WASD 移动，Ctrl 或双击 W 奔跑，Space 跳跃，Shift 蹲伏，双击 Space 原地切换飞行。飞行时 Space/Shift 升降、滚轮调速。E 设置，Esc 暂停，J/M 全屏地图，F1 隐藏 HUD，F2 截图（浏览器保留快捷键可能拦截）。地图点击选择位置、双击或按钮直接传送。设置保存在浏览器本地。退出飞行时由重力落地；水上无地面时自动保持飞行。默认不模拟游泳。
+
+## 工程
+
+- src/ui/collision.js：从场景三角形构建空间索引，地面高度、近似圆柱水平碰撞与栏杆、树干代理。不是通用刚体物理引擎；桥下、狭窄地形与高差需实机测试。
+- src/ui/camera.js：120 Hz 固定步长人物运动、插值相机、步态反馈、键鼠和菜单。
+- src/ui/map.js：与 Esri 卫星底图共用坐标，离线几何底图、地图传送。
+- src/render/：保留固定 800px 逐帧倒影、树木代理及视锥裁剪；相机最终姿态同时用于主画面、天空和倒影。
+- src/scene/、src/assets/、assets/：场景和视觉资产。
 
 ```bash
-python tools/build.py --check   # 需要 Node.js
-python tools/build.py --single  # 导出 dist/zhiyuan_lake.html
+python tools/build.py --check
+python tools/build.py --single
 ```
 
-- index.html / src/ui/：精简漫游入口、样式与相机。
-- src/core/、src/render/：数学、WebGL、材质、光照、LOD、逐帧倒影。
-- src/scene/：岸线、雷达岸壁、浮台、桥梁、校园、卫星地图。
-- src/assets/、assets/：资产索引及原始纹理、模型。
-- src/order.json / src/main.js：脚本装配与初始化。
-
-默认固化已使用的方向天空光、雷达岸壁、零相对水位、85% 主渲染比例、固定 800px 每帧倒影与烘焙树木代理。历史实验控件及倒影对照模式不再进入漫游界面，原始版本可通过 Git 历史查阅（0943c7b）。单独的石墩实验分支不受影响。
-
-main 为稳定分支；在各自 dev/ 分支开发，经 PR 合并。详见 [协作说明](docs/CONTRIBUTING.md)。
-
-## 数据与许可
-
-岸线 OpenStreetMap；卫星影像 Esri World Imagery；校园地图及岸景参考来自上海交通大学；扫描材质来自 Poly Haven、ambientCG。沿用原文件来源标注，公开再分发前需逐项核查授权。局部雷达数据不代表全湖实测地形。
+main 为稳定分支；各自 dev/ 分支开发，经 PR 合并。历史实验见 Git 及独立石墩分支。岸线 OpenStreetMap，卫星影像 Esri World Imagery，校园资料上海交通大学，扫描材质 Poly Haven、ambientCG；公开再分发前需核查授权。

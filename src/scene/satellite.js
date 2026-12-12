@@ -32,7 +32,7 @@ async function loadSatellite(){
           tile/width*canvas.width+.45,tile/height*canvas.height+.45);
       count++;
    }
-   if(count){apply();resetExposure();}
+   if(count){apply();setMapSatellite(canvas);resetExposure();}
    return {count,total:jobs.length};
  }
  const distant=await tilesAt(14);

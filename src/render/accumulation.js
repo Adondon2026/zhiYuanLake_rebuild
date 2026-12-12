@@ -2,8 +2,8 @@
 // the history entirely, so moving the camera cannot drag an old view along.
 let stillFrame=null,stillHistory=null,resolveProgram=null,previousPose=[],phase=0;
 function resetExposure(){phase=0;previousPose=[];}
-function beginSample(w,h,e,view,projection){
-  const pose=[...e,...view,fov,w,h,mapTiles];
+function beginSample(w,h,e,view,projection,up){
+  const pose=[...e,...view,...up,fov,w,h,mapTiles];
   const stationary=pose.every((x,i)=>Math.abs(x-previousPose[i])<1e-7);
   previousPose=pose;
   if(!stationary){phase=0;return false;}

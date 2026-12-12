@@ -3,7 +3,7 @@ async function init(){
  main=program(vs,fs);skyP=program(skyVS,skyFS);empty=gl.createVertexArray();
  vegetationProgram=program(plantVS,fs.replace('300 es\n','300 es\n#define PLANT_SHADER\n'));
  depthProgram=program(vs,depthFS);plantDepthProgram=program(plantVS,depthFS);
- [farGround,shoreWorld,floatMesh,water]=makeLake();prepareRoundBalusters();placeVegetation();
+ [farGround,shoreWorld,floatMesh,water]=makeLake();prepareRoundBalusters();placeVegetation();prepareCollisionWorld();
  await uploadMaterials();await uploadCampus();
  // Red Brick 03, Poly Haven, CC0. https://polyhaven.com/a/red_brick_03
   assetPack.scans.push(assetPack.scans[0],"assets/main/3156-1.webp");
@@ -20,7 +20,7 @@ async function init(){
  [bakedStonePixels,skyVisibilityPixels]=await Promise.all([
     unpack(bakedStoneLighting,Uint8Array),unpack(skyVisibilityData,Uint8Array)]);
  photoLights=bakeLake();bakedStonePixels=null;skyVisibilityPixels=null;bindLighting(photoLights);treeCards=prepareTreeCards();landscapeCards=await prepareLandscapeCards();
- selectView('walk');document.body.dataset.renderer='ready';
+ spawnPlayer();document.body.dataset.renderer='ready';updateHud();
  requestAnimationFrame(render);
  try{mapTiles=await loadSatellite();}catch{mapTiles=0;}
  if(!mapTiles){$('status').textContent='外围卫星图暂不可用';$('status').hidden=false;}

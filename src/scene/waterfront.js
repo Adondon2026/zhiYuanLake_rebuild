@@ -248,7 +248,7 @@ function buildWaterfront(mesh,modules){
    }
  }
  quayMeshes[0]=originalDock.finish();
- quayMeshes[1]=measuredDock.finish();
+ quayMeshes[1]=measuredDock.finish(false,true);
  // Place benches on the paved side of the planting island, tangent to the kerb.
  const island=lakeside[1].p;
  for(const i of [3,5,7,9,11]){
