@@ -6,6 +6,8 @@
 
 Python 3.8+；支持 WebGL 2 与 Pointer Lock 的桌面浏览器。
 
+Windows 双击仓库根目录 `start.bat`，自动构建并打开默认浏览器。不自动拉取代码，关闭服务窗口即可停止。
+
 ```bash
 python tools/serve.py
 ```
@@ -14,7 +16,7 @@ python tools/serve.py
 
 ## 操作
 
-Minecraft 创造模式式交互：鼠标环顾，WASD 移动，Ctrl 或双击 W 奔跑，Space 跳跃，Shift 蹲伏，双击 Space 原地切换飞行。飞行时 Space/Shift 升降、滚轮调速。E 设置，Esc 暂停，J/M 全屏地图，F1 隐藏 HUD，F2 截图（浏览器保留快捷键可能拦截）。地图点击选择位置、双击或按钮直接传送。设置保存在浏览器本地。退出飞行时由重力落地；水上无地面时自动保持飞行。默认不模拟游泳。
+Minecraft 创造模式式交互：鼠标环顾，WASD 移动，单击 Shift 切换走路/奔跑（松键后保持模式），双击 W 临时奔跑（松开 W 恢复原模式），Space 跳跃，双击 Space 原地切换飞行。飞行时 Space/Shift 升降、滚轮调速。E 设置，Esc 暂停，J/M 全屏地图，F1 隐藏 HUD，F2 截图（浏览器保留快捷键可能拦截）。地图点击选择位置、双击或按钮直接传送。设置保存在浏览器本地。退出飞行时由重力落地；水上无地面时自动保持飞行。默认不模拟游泳。
 
 ## 工程
 

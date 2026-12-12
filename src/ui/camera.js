@@ -1,7 +1,7 @@
 // Minecraft-style controller. Physical feet, visual eye and input are separate.
 const keys=new Set(),physicsStep=1/120,defaultFov=70*Math.PI/180;
 let start=0,mapTiles=0,heading=0,angle=0,fov=defaultFov,eye=[0,1.58,0],flying=false;
-let feet=[0,0,0],previousFeet=feet.slice(),vy=0,grounded=false,velocity=[0,0],sneaking=false,sprinting=false;
+let feet=[0,0,0],previousFeet=feet.slice(),vy=0,grounded=false,velocity=[0,0],runMode=false,sprinting=false;
 let jumpRequested=false,lastSpace=-Infinity,lastW=-Infinity,tapSprint=false,physicsRemainder=0;
 let stride=0,bobAmount=0,eyeHeight=1.58,landingDip=0,screen=null,hudHidden=false,shotRequested=false;
 const settings={sensitivity:1,fov:70,bob:true,flightSpeed:10,quality:.85};
@@ -10,7 +10,7 @@ try{const saved=JSON.parse(localStorage.getItem('zhiyuan-roam-v1')||'{}');
  if(typeof saved.bob==='boolean')settings.bob=saved.bob;
 }catch{}
 function cameraDirection(pitch=angle){const cp=Math.cos(pitch);return [-Math.sin(heading)*cp,Math.sin(pitch),-Math.cos(heading)*cp];}
-function resetMotion(){keys.clear();velocity=[0,0];vy=0;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
+function resetMotion(){keys.clear();velocity=[0,0];vy=0;sprinting=false;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
 function requestLock(){if(document.pointerLockElement===cv)return;try{const result=cv.requestPointerLock();if(result?.catch)result.catch(()=>{$('notice').textContent='点击场景重新捕获鼠标';});}catch{$('notice').textContent='浏览器未允许鼠标捕获';}}
 function setScreen(next,relock=false){
  screen=next;resetMotion();
@@ -23,7 +23,7 @@ function updateHud(){
  const locked=document.pointerLockElement===cv;
  $('hud').hidden=hudHidden||!!screen;
  $('capture').hidden=locked||!!screen;
- $('state').textContent=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ $('state').textContent=flying?'飞行':runMode||sprinting?'奔跑':'';
  $('notice').textContent='';
 }
 function toggleFlight(){flying=!flying;previousFeet=feet.slice();vy=0;velocity=[0,0];jumpRequested=false;grounded=false;bobAmount=0;landingDip=0;updateHud();}
@@ -41,13 +41,12 @@ function teleportTo(x,z){
  flying=y===null;feet=[x,y===null?waterLevel+.15:y,z];previousFeet=feet.slice();
  grounded=!flying;eyeHeight=1.58;bobAmount=landingDip=0;resetMotion();resetExposure();updateHud();
 }
-function spawnPlayer(){const [x,z]=dockWorld(-2.1,-6.35);heading=Math.PI-dockAngle;angle=-.035;teleportTo(x,z);}
+function spawnPlayer(){runMode=false;const [x,z]=dockWorld(-2.1,-6.35);heading=Math.PI-dockAngle;angle=-.035;teleportTo(x,z);}
 function moveHorizontal(dx,dz,height){
  const before=feet.slice();
  function attempt(x,z){
   if(Math.abs(x)>774||Math.abs(z)>379)return false;
   let y=feet[1],support=groundAt(x,z,y+stepHeight);
-  if(grounded&&sneaking&&(support===null||support<y-.34))return false;
   if(grounded&&support!==null&&support>y)y=support;
   if(blockedAt(x,y,z,height,feet))return false;
   feet[0]=x;feet[2]=z;feet[1]=y;return true;
@@ -59,20 +58,19 @@ function tickPlayer(dt){
  previousFeet=feet.slice();
  const forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
  const mag=Math.max(1,Math.hypot(forward,side));
- const wantsSneak=!flying&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
- sneaking=wantsSneak||(!flying&&sneaking&&(blockedAt(feet[0],feet[1],feet[2],1.75)||Number.isFinite(ceilingAt(feet[0],feet[2],feet[1]+1.32,feet[1]+1.75))));
- sprinting=!sneaking&&forward>0&&(keys.has('ControlLeft')||keys.has('ControlRight')||tapSprint);
- const speed=flying?settings.flightSpeed*(sprinting?2:1):sneaking?1.1:sprinting?5:2;
+ sprinting=!!(forward||side)&&((!flying&&runMode)||(forward>0&&tapSprint));
+ const speed=flying?settings.flightSpeed*(sprinting?2:1):sprinting?5:2;
  const vx=(-Math.sin(heading)*forward+Math.cos(heading)*side)*speed/mag,
        vz=(-Math.cos(heading)*forward-Math.sin(heading)*side)*speed/mag;
  const blend=1-Math.exp(-dt*(flying?19:grounded?28:9));
  velocity[0]+=(vx-velocity[0])*blend;velocity[1]+=(vz-velocity[1])*blend;
  if(!forward&&!side&&Math.hypot(...velocity)<.015)velocity=[0,0];
  let traveled=0;
- const bodyHeight=sneaking?1.32:1.75;
+ const bodyHeight=1.75;
+ const moving=Math.abs(velocity[0])+Math.abs(velocity[1])>0;
  if(flying){
   const rise=Number(keys.has('Space'))-Number(keys.has('ShiftLeft')||keys.has('ShiftRight'));
-  moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
+  if(moving)moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
   const oldY=feet[1],next=clamp(oldY+rise*speed*dt,waterLevel+.05,280);
   if(rise>0){
    const ceiling=ceilingAt(feet[0],feet[2],oldY+bodyHeight,next+bodyHeight);
@@ -83,8 +81,9 @@ function tickPlayer(dt){
    if(!blockedAt(feet[0],y,feet[2],bodyHeight))feet[1]=y;
   }
   vy=0;grounded=false;
- }else{
-  traveled=moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
+ }else if(moving||!grounded||jumpRequested||vy!==0){
+  // Static geometry: a grounded stationary player needs no repeated collision queries.
+  if(moving)traveled=moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
   let floor=groundAt(feet[0],feet[2],feet[1]+(grounded?stepHeight:.025));
   if(jumpRequested&&grounded){vy=Math.sqrt(2*12*.65);grounded=false;}
   if(!grounded||floor===null||feet[1]-floor>.08){grounded=false;vy-=12*dt;}
@@ -105,7 +104,7 @@ function tickPlayer(dt){
  if(!flying&&grounded)stride+=traveled/(sprinting?.92:.72)*Math.PI;
  const target=settings.bob&&!flying&&grounded?Math.min(1,traveled/dt/(sprinting?5:2))*(sprinting?1.35:1):0;
  bobAmount+=(target-bobAmount)*(1-Math.exp(-dt*13));if(bobAmount<.0001)bobAmount=0;
- const desiredEye=sneaking?1.22:1.58;
+ const desiredEye=1.58;
  eyeHeight+=(desiredEye-eyeHeight)*(1-Math.exp(-dt*18));if(Math.abs(eyeHeight-desiredEye)<.0001)eyeHeight=desiredEye;
  landingDip*=Math.exp(-dt*14);if(landingDip<.0001)landingDip=0;
 }
@@ -124,7 +123,7 @@ function cameraFrame(dt){
  const right=add(mul(right0,Math.cos(roll)),mul(up0,Math.sin(roll))),up=cross(right,view);
  const targetFov=(settings.fov+(sprinting&&!flying?5:0))*Math.PI/180;
  fov+=(targetFov-fov)*(1-Math.exp(-dt*10));if(Math.abs(fov-targetFov)<1e-6)fov=targetFov;
- const state=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ const state=flying?'飞行':runMode||sprinting?'奔跑':'';
  if($('state').textContent!==state)$('state').textContent=state;
  return {e:eye,view,right,up};
 }
@@ -141,7 +140,7 @@ document.addEventListener('mousemove',e=>{
 window.addEventListener('keydown',e=>{
  if(document.body.dataset.renderer!=='ready')return;
  const code=e.code;
- if(['KeyE','KeyJ','KeyM','Escape','F1','F2'].includes(code)||(!screen&&document.pointerLockElement===cv&&['Space','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(code)))e.preventDefault();
+ if(['KeyE','KeyJ','KeyM','Escape','F1','F2'].includes(code)||(!screen&&document.pointerLockElement===cv&&['Space','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(code)))e.preventDefault();
  if(!e.repeat){
   if(code==='F1'){hudHidden=!hudHidden;updateHud();return;}
   if(code==='F2'&&!screen){shotRequested=true;return;}
@@ -151,6 +150,7 @@ window.addEventListener('keydown',e=>{
  }
  if(screen||document.pointerLockElement!==cv)return;
  keys.add(code);if(e.repeat)return;
+ if(!flying&&(code==='ShiftLeft'||code==='ShiftRight')){runMode=!runMode;updateHud();return;}
  const now=performance.now();
  if(code==='Space'){
   if(now-lastSpace<260){toggleFlight();lastSpace=-Infinity;}
