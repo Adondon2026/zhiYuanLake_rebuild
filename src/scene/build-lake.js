@@ -22,6 +22,8 @@ function makeLake(){
  for(const o of lakeside){
    if(o.y>=.38)continue;
    flat(shore,o.p,o.y,o.c,o.y===.24?4:12);
+   // Explicit paving/planting polygon boundaries, not a random weather field.
+   groundBoundary(o.p);
  }
  const westLawn=[...westShore,[-12,103],[-24,141],[-75,169],[-145,165],[-205,137],[-219,63],[-192,24]];
  flat(shore,westLawn,.030,'757e55',39);

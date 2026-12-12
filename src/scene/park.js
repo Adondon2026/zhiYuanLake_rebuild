@@ -6,7 +6,31 @@ const westDrive=[[355,415],[350,456],[357,507],[374,559],[398,602],[424,635],[45
 const eastDrive=[[764,738],[808,720],[853,696],[895,664],[938,620],[972,563],[992,511],[1001,461],[1001,397],[990,346],[969,295],[935,252],[904,224]];
 const lakeRoad=[[32,498],[189,458],[355,412],[486,369],[695,302],[915,238],[1161,164]];
 
-const medianBeds=[];
+const medianBeds=[],groundTransitionEdges=[];
+function groundEdge(a,b){groundTransitionEdges.push([a.slice(),b.slice()]);}
+function groundBoundary(p){for(let i=0;i<p.length;i++)groundEdge(p[i],p[(i+1)%p.length]);}
+// Bake metric path contacts into the alpha channel of the existing terrain atlas.
+// The original RGB weather fields are preserved; no additional terrain sampler.
+async function bakeGroundTransitions(){
+  const size=512,source=await textureImage(assetPack.scans[14]);
+  const c=document.createElement('canvas');c.width=c.height=size;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0,size,size);
+  const pixels=ctx.getImageData(0,0,size,size);
+  const m=document.createElement('canvas');m.width=m.height=size;
+  const p=m.getContext('2d',{willReadFrequently:true});
+  p.fillStyle='black';p.fillRect(0,0,size,size);
+  p.setTransform(size/440,0,0,size/385,235*size/440,155*size/385);
+  p.lineCap='round';p.lineJoin='round';
+  p.beginPath();
+  for(const [a,b] of groundTransitionEdges){p.moveTo(a[0],a[1]);p.lineTo(b[0],b[1]);}
+  p.strokeStyle='rgb(65,65,65)';p.lineWidth=2.0;p.stroke();
+  p.strokeStyle='rgb(205,205,205)';p.lineWidth=.85;p.stroke();
+  const edges=p.getImageData(0,0,size,size).data;
+  for(let i=0;i<pixels.data.length;i+=4)pixels.data[i+3]=edges[i];
+  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D_ARRAY,scans);
+  gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,14,size,size,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels.data);
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+}
 function buildPark(b){
   // Extend the coarse turf only into unwalled gaps between the walks and the loop.
   const lawns=[
@@ -24,6 +48,8 @@ function buildPark(b){
       for(const side of [-1,1]){
         const offset=mul(n,side*(width*.5+.82));
         strip(b,add(start,offset),add(end,offset),1.68,.26,'979892',44);
+        const outer=mul(n,side*(width*.5+1.66));
+        groundEdge(add(start,outer),add(end,outer));
       }
       strip(b,start,end,width,.26,'494947',44);
       for(const side of [-1,1]){
@@ -39,7 +65,11 @@ function buildPark(b){
   road([[263,202],[354,412]],6.2);
   road([[904,224],[863,183],[815,151],[737,118],[641,105],[559,109],[489,128],[380,167],[263,202]],6.2);
   const walk=[[938,589],[949,539],[947,482],[942,409],[910,360],[868,312]].map(planPoint);
-  for(let i=1;i<walk.length;i++)strip(b,walk[i-1],walk[i],2.3,.12,'895245',44);
+  for(let i=1;i<walk.length;i++){
+    const a=walk[i-1],b0=walk[i],d=norm(sub(b0,a)),n=[-d[1],d[0]];
+    strip(b,a,b0,2.3,.12,'895245',44);
+    for(const side of [-1,1]){const off=mul(n,side*1.15);groundEdge(add(a,off),add(b0,off));}
+  }
   // Twin walks, flanking planting pits and a series of low central hedges.
   const avenue=lakeside[2].p;
   const center=mul(add(avenue[0],avenue[1]),.5);

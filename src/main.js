@@ -8,7 +8,7 @@ async function init(){
  // Red Brick 03, Poly Haven, CC0. https://polyhaven.com/a/red_brick_03
   assetPack.scans.push(assetPack.scans[0],"assets/main/3156-1.webp");
   registerPhotoMaterials();
-  scans=await uploadArray(8,assetPack.scans,512);plantAtlas=await uploadArray(9,assetPack.plants,512);hdrTexture=await uploadHDR();await uploadHDR(displaySkyFaces,11);specularProbe=await uploadSpecularProbe();
+  scans=await uploadArray(8,assetPack.scans,512);await bakeGroundTransitions();plantAtlas=await uploadArray(9,assetPack.plants,512);hdrTexture=await uploadHDR();await uploadHDR(displaySkyFaces,11);specularProbe=await uploadSpecularProbe();
  gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,await textureImage(assetPack.canopy));
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);

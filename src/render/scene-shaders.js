@@ -43,9 +43,12 @@ vec3 skyIrradiance(vec3 n,float backTransmission){
 }
 vec4 shorelineMaterial(vec2 position){
     vec2 uv=(position+vec2(235.,155.))/vec2(440.,385.);
-    return texture(scanMaps,vec3(clamp(uv,0.,1.),14.));
+    vec4 field=texture(scanMaps,vec3(clamp(uv,0.,1.),14.));
+    if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))field.a=0.;
+    return field;
 }
-float shorelineBlend(vec4 local){return .84+.16*smoothstep(.22,.88,local.a);}
+ // Alpha is now the baked geometry-edge mask; retain the old broad blend approximately.
+ float shorelineBlend(vec4 local){return .93;}
 vec3 fieldGrass(vec3 grain,vec4 local){
     vec3 turf=mix(vec3(.048,.083,.019),vec3(.111,.119,.050),smoothstep(.16,.81,local.g));
     float mottling=texture(scanMaps,vec3(mat2(.035,.027,-.027,.035)*P.xz,photoLayer(3,10.))).g;
@@ -54,10 +57,12 @@ vec3 fieldGrass(vec3 grain,vec4 local){
     float coverage=mix(.48,1.37,local.r);
     float variation=clamp(.67+.99*dot(grain,vec3(.30,.59,.11)),.65,1.21);
     if(photoLayers[3]>=0.)turf=mix(turf,pow(grain,vec3(2.2))*.78,.65);
-     return turf*coverage*variation*mix(vec3(1.),vec3(.84,.87,.79),smoothstep(.51,.88,local.b));
+     vec3 grass=turf*coverage*variation*mix(vec3(1.),vec3(.84,.87,.79),smoothstep(.51,.88,local.b));
+    float exposed=local.a*smoothstep(.31,.70,1.-grain.g);
+    return mix(grass,vec3(.103,.076,.046)*(.75+.50*grain.r),exposed*.68);
 }
 vec3 weatheredPaving(vec3 base,vec4 local){
-    float weather=smoothstep(.31,.68,local.b);
+    float weather=max(smoothstep(.31,.68,local.b),local.a*.72);
      if(photoLayers[4]>=0.&&weather>.08){
         vec3 trace=texture(scanMaps,vec3(P.xz*.75,photoLayers[4])).rgb;
         float grain=dot(trace,vec3(.30,.59,.11));
