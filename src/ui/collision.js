@@ -1,6 +1,6 @@
 // Static geometry-derived collision index. Coordinates are metres; y is up.
 const collisionCells=new Map(),collisionCellSize=6,collisionRadius=.25,stepHeight=.32;
-const floorMaterials=new Set([4,11,12,25,26,27,31,34,39,42,44,45,47,48,49,52,54,55]);
+const floorMaterials=new Set([4,11,12,25,26,27,30,31,34,39,42,44,45,47,48,49,52,54,55]);
 const nonSolidMaterials=new Set([8,9,21,23,24,38,46,53]);
 function cellKey(x,z){return Math.floor(x/collisionCellSize)+','+Math.floor(z/collisionCellSize);}
 function registerCollider(item,x0,x1,z0,z1){
@@ -18,8 +18,8 @@ function registerCollisionTriangles(vertices){
   const n=cross(sub(b,a),sub(c,a)),len=Math.hypot(...n);if(len<1e-9)continue;
   const lo=Math.min(a[1],b[1],c[1]),hi=Math.max(a[1],b[1],c[1]);
   const x0=Math.min(a[0],b[0],c[0]),x1=Math.max(a[0],b[0],c[0]),z0=Math.min(a[2],b[2],c[2]),z1=Math.max(a[2],b[2],c[2]);
-  if(Math.abs(n[1])/len>.64&&floorMaterials.has(m)){
-   registerCollider({floor:true,a,b,c,lo,hi,m,den:(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])},x0,x1,z0,z1);
+  if(Math.abs(n[1])/len>.64){
+   registerCollider({floor:true,walkable:floorMaterials.has(m),a,b,c,lo,hi,m,den:(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2])},x0,x1,z0,z1);
   }else if(Math.abs(n[1])/len<=.64&&hi-lo>.055){
    registerCollider({floor:false,a,b,c,lo,hi},x0-.3,x1+.3,z0-.3,z1+.3);
   }
@@ -53,7 +53,7 @@ function groundAt(x,z,maxY=Infinity){
  // Continuous top through the tiny seams between modular caps.
  if(onFloat(u,v)&&dockTop<=maxY)best=dockTop;
  for(const t of collisionCells.get(cellKey(x,z))?.floors||[]){
-  if(t.lo>maxY)continue;
+  if(!t.walkable||t.lo>maxY)continue;
   const y=triangleHeight(t,x,z);
   if(y===null||y>maxY+.0001)continue;
   // Reject below-water terrain, but preserve elevated bridge, quay and float surfaces.
@@ -69,13 +69,17 @@ function segmentDistance2(x,z,a,b){
 }
 function wallDistance2(w,x,z){return Math.min(segmentDistance2(x,z,w.a,w.b),segmentDistance2(x,z,w.b,w.c),segmentDistance2(x,z,w.c,w.a));}
 function blockedAt(x,y,z,height,old=null){
+ // Building footprints keep map teleports out of solid interiors; roof landings remain valid.
+ for(const o of campus)if(y<o.h-.04&&y+height>.05&&inside(o.p,x,z)){
+  if(!old||!inside(o.p,old[0],old[2]))return true;
+ }
  const cell=collisionCells.get(cellKey(x,z));if(!cell)return false;
  for(const w of cell.walls){
   if(w.hi<=y+.025||w.lo>=y+height-.04)continue;
   const r=collisionRadius+(w.r||0),d=wallDistance2(w,x,z);
   if(d>=r*r)continue;
   // A player already overlapping a proxy may move out, but not deeper into it.
-  if(old&&d>=wallDistance2(w,old[0],old[2])-1e-8)continue;
+  if(old&&d>wallDistance2(w,old[0],old[2])+1e-8)continue;
   return true;
  }
  return false;

@@ -22,11 +22,11 @@ function setScreen(next,relock=false){
 function updateHud(){
  const locked=document.pointerLockElement===cv;
  $('hud').hidden=hudHidden||!!screen;
- $('capture').hidden=locked||!!screen||hudHidden;
+ $('capture').hidden=locked||!!screen;
  $('state').textContent=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
  $('notice').textContent='';
 }
-function toggleFlight(){flying=!flying;vy=0;velocity=[0,0];jumpRequested=false;grounded=false;bobAmount=0;landingDip=0;updateHud();}
+function toggleFlight(){flying=!flying;previousFeet=feet.slice();vy=0;velocity=[0,0];jumpRequested=false;grounded=false;bobAmount=0;landingDip=0;updateHud();}
 function teleportTo(x,z){
  x=clamp(x,-774,774);z=clamp(z,-379,379);
  let y=groundAt(x,z);
@@ -59,7 +59,8 @@ function tickPlayer(dt){
  previousFeet=feet.slice();
  const forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
  const mag=Math.max(1,Math.hypot(forward,side));
- sneaking=!flying&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+ const wantsSneak=!flying&&(keys.has('ShiftLeft')||keys.has('ShiftRight'));
+ sneaking=wantsSneak||(!flying&&sneaking&&(blockedAt(feet[0],feet[1],feet[2],1.75)||Number.isFinite(ceilingAt(feet[0],feet[2],feet[1]+1.32,feet[1]+1.75))));
  sprinting=!sneaking&&forward>0&&(keys.has('ControlLeft')||keys.has('ControlRight')||tapSprint);
  const speed=flying?settings.flightSpeed*(sprinting?2:1):sneaking?1.1:sprinting?5:2;
  const vx=(-Math.sin(heading)*forward+Math.cos(heading)*side)*speed/mag,
@@ -71,8 +72,16 @@ function tickPlayer(dt){
  const bodyHeight=sneaking?1.32:1.75;
  if(flying){
   const rise=Number(keys.has('Space'))-Number(keys.has('ShiftLeft')||keys.has('ShiftRight'));
-  feet[0]=clamp(feet[0]+velocity[0]*dt,-774,774);feet[2]=clamp(feet[2]+velocity[1]*dt,-379,379);
-  feet[1]=clamp(feet[1]+rise*speed*dt,waterLevel+.05,280);
+  moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
+  const oldY=feet[1],next=clamp(oldY+rise*speed*dt,waterLevel+.05,280);
+  if(rise>0){
+   const ceiling=ceilingAt(feet[0],feet[2],oldY+bodyHeight,next+bodyHeight);
+   if(!Number.isFinite(ceiling)&&!blockedAt(feet[0],next,feet[2],bodyHeight))feet[1]=next;
+  }else if(rise<0){
+   const floor=groundAt(feet[0],feet[2],oldY+.025);
+   const y=floor!==null?Math.max(floor,next):next;
+   if(!blockedAt(feet[0],y,feet[2],bodyHeight))feet[1]=y;
+  }
   vy=0;grounded=false;
  }else{
   traveled=moveHorizontal(velocity[0]*dt,velocity[1]*dt,bodyHeight);
@@ -115,7 +124,8 @@ function cameraFrame(dt){
  const right=add(mul(right0,Math.cos(roll)),mul(up0,Math.sin(roll))),up=cross(right,view);
  const targetFov=(settings.fov+(sprinting&&!flying?5:0))*Math.PI/180;
  fov+=(targetFov-fov)*(1-Math.exp(-dt*10));if(Math.abs(fov-targetFov)<1e-6)fov=targetFov;
- $('state').textContent=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ const state=flying?'飞行':sprinting?'奔跑':sneaking?'蹲伏':'';
+ if($('state').textContent!==state)$('state').textContent=state;
  return {e:eye,view,right,up};
 }
 cv.addEventListener('click',()=>{if(!screen&&document.body.dataset.renderer==='ready')requestLock();});
@@ -131,7 +141,7 @@ document.addEventListener('mousemove',e=>{
 window.addEventListener('keydown',e=>{
  if(document.body.dataset.renderer!=='ready')return;
  const code=e.code;
- if(['KeyE','KeyJ','KeyM','Escape','F1','F2','Space','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(code))e.preventDefault();
+ if(['KeyE','KeyJ','KeyM','Escape','F1','F2'].includes(code)||(!screen&&document.pointerLockElement===cv&&['Space','KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(code)))e.preventDefault();
  if(!e.repeat){
   if(code==='F1'){hudHidden=!hudHidden;updateHud();return;}
   if(code==='F2'&&!screen){shotRequested=true;return;}
@@ -165,7 +175,6 @@ $('pauseSettings').onclick=()=>setScreen('settings');$('pauseMap').onclick=()=>s
 $('respawn').onclick=()=>{spawnPlayer();setScreen(null,true);};
 $('capture').onclick=()=>requestLock();
 $('mini').onclick=()=>setScreen('map');
-syncSettings();
 function finishScreenshot(){
  if(!shotRequested)return;shotRequested=false;
  cv.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='zhiyuan-lake-'+Date.now()+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
