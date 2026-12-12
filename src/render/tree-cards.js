@@ -60,11 +60,19 @@ function prepareTreeCards(){
        for(let j=0;j<3;j++)plantDraw(vegetationProgram,treeModels[0][j],[17,19,18][j],1);
     }
  });
- return {p,vao,buffer,io,count:0};
+ // Independent reflection impostors, uploaded once.
+ const mirrorVAO=gl.createVertexArray(),mirrorBuffer=instances(TREE_LOCATIONS);
+ gl.bindVertexArray(mirrorVAO);gl.bindBuffer(gl.ARRAY_BUFFER,mirrorBuffer);
+ for(let i=0;i<2;i++){
+   gl.enableVertexAttribArray(4+i);gl.vertexAttribPointer(4+i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(4+i,1);
+ }
+ return {p,vao,buffer,io,count:0,mirrorVAO,mirrorBuffer,mirrorCount:TREE_LOCATIONS.length};
 }
-function drawTreeCards(vp,e,view,right,mirror=false){
- const tree=treeCards;if(!tree?.count)return;
- const {p,vao,buffer,io,count}=tree;
+function drawTreeCards(vp,e,view,right,mirror=false,proxyAll=false){
+ const tree=treeCards;if(!tree)return;
+ const {p,io}=tree;
+ const count=proxyAll?tree.mirrorCount:tree.count,vao=proxyAll?tree.mirrorVAO:tree.vao;
+ if(!count)return;
  gl.useProgram(p);m4(p,'vp',vp);v3(p,'eye',e);v3(p,'view',view);v3(p,'right',right);v3(p,'up',cross(right,view));
  i1(p,'atlas',14);i1(p,'mirror',Number(mirror));i1(p,'directionalLight',Number(useDirectionalSky()));
  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,io);

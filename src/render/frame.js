@@ -15,7 +15,7 @@ function render(now){
  bindLighting(photoLights);
  let query;
  if(timerExt&&queries.length<3){query=gl.createQuery();gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query);}
- const mirror=drawLocalMirror(e,view,sun,w/h);
+ const mirror=drawLocalMirror(e,view,sun,w/h,now);
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
