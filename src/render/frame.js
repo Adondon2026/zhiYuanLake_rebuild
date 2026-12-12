@@ -13,9 +13,19 @@ function render(now){
  const reuse=accumulate&&phase===8;
  if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
  bindLighting(photoLights);
- let query;
- if(timerExt&&queries.length<3){query=gl.createQuery();gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query);}
+ const reflectionMode=$('reflectMode').value;
+ const updatesBefore=mirrorUpdates;
+ let query=null;
+ if(timerExt&&queries.length<3){
+   query={reflection:gl.createQuery(),main:gl.createQuery(),mode:reflectionMode};
+   gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query.reflection);
+ }
  const mirror=drawLocalMirror(e,view,sun,w/h,now);
+ if(query){
+   gl.endQuery(timerExt.TIME_ELAPSED_EXT);
+   gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query.main);
+ }
+ recordReflectionFrame(now,reflectionMode,mirror,mirrorUpdates!==updatesBefore);
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
