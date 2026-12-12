@@ -1,10 +1,18 @@
+let gpuSampleFrame=0;
+document.addEventListener('visibilitychange',()=>{start=0;resetExposure();});
 function render(now){
- const dt=Math.min(.055,start?(now-start)/1000:0);start=now;clock+=dt;
+ // Water is an analytic animation, not a numerical integrator. Keep wall-clock
+ // phase continuous when a slow frame exceeds the camera integration step.
+ const elapsed=start?Math.max(0,(now-start)/1000):0;
+ start=now;clock+=elapsed;
+ const dt=Math.min(.15,elapsed);
  resize();pollGPU();
  const w=cv.width,h=cv.height,sun=photographicSun();
  fov+=(goalFov-fov)*(1.-Math.exp(-dt*20));
  const view=cameraDirection(),right=[Math.cos(heading),0,-Math.sin(heading)];
- move(dt,right,view);
+ // Bounded substeps keep collision checks reliable without slowing normal navigation.
+ const steps=Math.max(1,Math.ceil(dt/.025));
+ for(let i=0;i<steps;i++)move(dt/steps,right,view);
  const e=eye;
  const projection=perspective(fov,w/h,clamp((e[1]-5.)*.032,.09,3.),1000);
   const accumulate=beginSample(w,h,e,view,projection);
@@ -16,7 +24,7 @@ function render(now){
  const reflectionMode=$('reflectMode').value;
  const updatesBefore=mirrorUpdates;
  let query=null;
- if(timerExt&&queries.length<3){
+ if(timerExt&&queries.length<3&&++gpuSampleFrame%4===0){
    query={reflection:gl.createQuery(),main:gl.createQuery(),mode:reflectionMode};
    gl.beginQuery(timerExt.TIME_ELAPSED_EXT,query.reflection);
  }
