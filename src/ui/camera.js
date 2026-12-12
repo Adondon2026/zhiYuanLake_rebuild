@@ -11,7 +11,16 @@ try{const saved=JSON.parse(localStorage.getItem('zhiyuan-roam-v1')||'{}');
 }catch{}
 function cameraDirection(pitch=angle){const cp=Math.cos(pitch);return [-Math.sin(heading)*cp,Math.sin(pitch),-Math.cos(heading)*cp];}
 function resetMotion(){keys.clear();velocity=[0,0];vy=0;sprinting=false;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
-function requestLock(){if(document.pointerLockElement===cv)return;try{const result=cv.requestPointerLock();if(result?.catch)result.catch(()=>{$('notice').textContent='点击场景重新捕获鼠标';});}catch{$('notice').textContent='浏览器未允许鼠标捕获';}}
+function requestLock(){
+ if(document.pointerLockElement===cv)return;
+ const fail=()=>{$('notice').textContent='点击场景重新捕获鼠标';};
+ const fallback=()=>{try{const r=cv.requestPointerLock();if(r?.catch)r.catch(fail);}catch{fail();}};
+ if(new URLSearchParams(location.search).get('rawMouse')==='0'){fallback();return;}
+ try{
+  const r=cv.requestPointerLock({unadjustedMovement:true});
+  if(r?.catch)r.catch(e=>{if(e?.name==='NotSupportedError')fallback();else fail();});
+ }catch{fallback();}
+}
 function setScreen(next,relock=false){
  screen=next;resetMotion();
  for(const name of ['settings','pause','map'])$(name).hidden=next!==name;
@@ -135,6 +144,7 @@ document.addEventListener('pointerlockchange',()=>{
 document.addEventListener('pointerlockerror',()=>{$('notice').textContent='鼠标捕获失败，请重新点击场景';});
 document.addEventListener('mousemove',e=>{
  if(document.pointerLockElement!==cv||screen)return;
+ markRoamInput(e.timeStamp);
  const gain=.0022*settings.sensitivity;heading-=e.movementX*gain;angle=clamp(angle-e.movementY*gain,-1.54,1.54);
 });
 window.addEventListener('keydown',e=>{
@@ -150,6 +160,7 @@ window.addEventListener('keydown',e=>{
  }
  if(screen||document.pointerLockElement!==cv)return;
  keys.add(code);if(e.repeat)return;
+ markRoamInput(e.timeStamp);
  if(!flying&&(code==='ShiftLeft'||code==='ShiftRight')){runMode=!runMode;updateHud();return;}
  const now=performance.now();
  if(code==='Space'){

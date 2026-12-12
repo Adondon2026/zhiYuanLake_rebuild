@@ -3,7 +3,7 @@ const mirrorVisibilityCull=new URLSearchParams(location.search).get('mirrorCull'
 // Fixed-resolution planar reflection: reuse only the render target, never its image.
 function drawLocalMirror(e,view,sun,aspect,right,up){
  if(e[1]<waterLevel+tideOffset+.025)return null;
- const width=800,height=Math.max(96,Math.round(width/aspect));
+ const width=Math.max(320,Math.round(800*mirrorScale/16)*16),height=Math.max(96,Math.round(width/aspect));
  if(!mirrorTarget||mirrorTarget.width!==width||mirrorTarget.height!==height){
    if(mirrorTarget){
      gl.deleteFramebuffer(mirrorTarget.buffer);gl.deleteRenderbuffer(mirrorTarget.depth);gl.deleteTexture(mirrorTarget.color);

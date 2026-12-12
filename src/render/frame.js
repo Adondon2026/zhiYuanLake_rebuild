@@ -1,5 +1,6 @@
 document.addEventListener('visibilitychange',()=>{start=0;resetExposure();});
 function render(now){
+ if(!responsiveBegin(now)){requestAnimationFrame(render);return;}
  // Water is an analytic animation, not a numerical integrator. Keep wall-clock
  // phase continuous when a slow frame exceeds the camera integration step.
  const elapsed=start?Math.max(0,(now-start)/1000):0;
@@ -71,5 +72,6 @@ function render(now){
  }
  roamProfile?.main();
  updateMaps(now);finishScreenshot();roamProfile?.end(now);
+ responsiveEnd();
  requestAnimationFrame(render);
 }
