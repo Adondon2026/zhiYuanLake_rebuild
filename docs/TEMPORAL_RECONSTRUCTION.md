@@ -20,3 +20,5 @@
  
 ## 限制
 这是基于静态世界与相机运动的原型，没有独立船舶运动矢量、透明物体准确运动矢量、分层深度或原生硬件 VRS。低分辨率采样丢失的极细轮廓不能保证完全恢复，可能存在拖影、闪烁、边缘变软。全分辨率 resolve 与历史纹理有额外成本，性能需实测。动态反射仍按预算调整其分辨率。voyage 仅为约 1.25 m/s 的连续水上相机测试轨迹，不是物理仿真，也不能作为视觉传感器数据。未来传感器路径应固定分辨率/时间步，独立禁用历史重建。
+
+CPU regression: `node tools/test_temporal.js` (360 actual-water path samples, inverse projection and jitter sign). Tested path radius 6 m, 360/360 sampled locations valid; reprojection inverse error below 0.002 m at tested 20 m range. Full GPU/visual validation remains necessary. The local headless browser could not establish WebGL2. No claims of measured speed or native-equivalent image detail.

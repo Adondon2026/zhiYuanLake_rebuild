@@ -26,7 +26,7 @@ function temporalJitter(index,w,h){const i=index%16+1;return [2*(halton(i,2)-.5)
 const temporalFS=`#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D currentColor,currentDepth,historyColor,historyMeta;
+uniform highp sampler2D currentColor,currentDepth,historyColor,historyMeta;
 uniform mat4 inverseCurrentVP,previousVP;
 uniform vec2 outputSize,sceneSize,jitter;
 uniform float currentNear,previousNear;
@@ -36,7 +36,7 @@ layout(location=1)out vec4 metadata;
 const float farPlane=1000.;
 float linearZ(float z,float n){return n*farPlane/max(.00001,farPlane-z*(farPlane-n));}
 vec3 packDepth(float d){
- uint v=uint(clamp(d,0.,1.)*16777215.+.5);
+ uint v=uint(min(16777215.,floor(clamp(d,0.,1.)*16777215.+.5)));
  return vec3(float((v>>16u)&255u),float((v>>8u)&255u),float(v&255u))/255.;
 }
 float unpackDepth(vec3 c){
@@ -64,7 +64,9 @@ void main(){
  // Modest bounded contrast recovery on fresh samples, never recursively
  // sharpen accumulated history.
  vec3 avg=(l.rgb+r.rgb+u.rgb+b.rgb)*.25;
- vec3 fresh=clamp(c.rgb+(center.rgb-avg)*.12*(1.-edge),mn,mx);
+ // Favor an actual raster sample when jitter places it near this output pixel.
+ float sampleConfidence=1.-smoothstep(.10,.65,length(suv*sceneSize-vec2(p)-.5));
+ vec3 fresh=clamp(mix(c.rgb,center.rgb,sampleConfidence*.8)+(center.rgb-avg)*.12*(1.-edge),mn,mx);
  float weight=0.;
  vec3 old=fresh;
  bool staticSurface=d<.9999999&&reactive<.1;
@@ -87,7 +89,7 @@ void main(){
       old=clamp(h,mn-margin,mx+margin);
       float colorError=length(h-old);
       float motion=length((huv-uv)*outputSize);
-      weight=.86*(1.-.78*edge)*(1.-smoothstep(.03,.22,colorError))*(1.-.55*smoothstep(10.,80.,motion));
+      weight=mix(.92,.68,sampleConfidence)*(1.-.78*edge)*(1.-smoothstep(.03,.22,colorError))*(1.-.55*smoothstep(10.,80.,motion));
       weight*=1.-smoothstep(threshold*.5,threshold,depthError);
      }
     }

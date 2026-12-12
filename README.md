@@ -36,7 +36,7 @@ main 为稳定分支；各自 dev/ 分支开发，经 PR 合并。历史实验�
 
 ## Baked World 实验分支
 
-默认使用静态表面编译路径；首次运行烘焙，之后读取浏览器缓存。`?world=live` 使用原实时渲染，`?profile=1` 记录性能，`?rebake=1` 强制重新编译。详见 [场景编译器](docs/BAKED_WORLD.md)。
+静态表面编译路径现为独立实验（`?world=baked`）；首次启用时烘焙，之后读取浏览器缓存。默认使用原实时材质，`?profile=1` 记录性能，`?rebake=1` 强制重新编译。详见 [场景编译器](docs/BAKED_WORLD.md)。
 
 双击 `compile-world.bat` 可进入编译/导出模式，生成 `world.bworld` 后将其保存到 `dist/`，之后可直接加载匹配当前源工程的编译资产。`node tools/test_baked_world.js` 检查图集、UV、几何覆盖及近景回退。
 

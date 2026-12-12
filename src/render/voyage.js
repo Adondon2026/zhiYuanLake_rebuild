@@ -16,6 +16,7 @@ function voyageCandidate(){
 function voyageCamera(now){
  if(!voyageRoute)voyageRoute=voyageCandidate();
  if(voyageStart===null)voyageStart=now;
+ fov=settings.fov*Math.PI/180;
  const {center,radius}=voyageRoute,t=(now-voyageStart)*.001,a=t*1.25/radius;
  const e=[center[0]+radius*Math.cos(a),waterLevel+1.65+.025*Math.sin(t*1.1),center[1]+radius*Math.sin(a)];
  // Look roughly along the shore with a slow heading change, not a teleport.
