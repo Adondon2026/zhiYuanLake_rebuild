@@ -75,6 +75,15 @@ float cellHash(vec2 p){
     q+=dot(q,q.yzx+33.33);
     return fract((q.x+q.y)*q.z);
 }
+// Shared stone paving: same metre-scale staggered joints and scanned pigment.
+vec3 pavingTiles(vec3 stone,vec2 st,float fw){
+    vec2 cell=vec2(st.x*1.5,(st.y+.415)*2.);
+    cell.x+=.5*mod(floor(cell.y),2.);
+    float size=min((.5-abs(fract(cell.x)-.5))/1.5,(.5-abs(fract(cell.y)-.5))*.5);
+    float fade=1.-smoothstep(.025,.20,fw);
+    float joint=(1.-smoothstep(.001,.005+fw*.36,size))*fade;
+    return stone*(.91+.15*cellHash(floor(cell)))*(1.-.40*joint);
+}
 float fieldNoise(vec2 p){
     vec2 cell=floor(p),f=fract(p);
     f=f*f*(3.-2.*f);
@@ -421,7 +430,7 @@ if(M==21.){
   // Charlotte Baglioni / Poly Haven, Concrete Pavement 02, CC0.
   // https://polyhaven.com/a/concrete_pavement_02
   vec4 scan=texture(scanMaps,vec3(C.xy*vec2(.83,.93)+vec2(.38,.71),12.),-.28);
-  vec3 surface=pow(scan.rgb,vec3(2.2))*vec3(.95,1.05,1.15);
+  vec3 surface=pavingTiles(pow(scan.rgb,vec3(2.2))*vec3(.95,1.05,1.15),C.xy,max(fwidth(C.x),fwidth(C.y)));
   vec2 bake=vec2(1.,0.);
   if(bakedPenumbra==1||stoneFinish==1)bake=texture(ambientMap,bridgeLightUV(C)).rg;
   float slateWear=stoneFinish==1 ? (.89-.24*bake.g) : 1.;
@@ -533,14 +542,10 @@ if(M==21.){
    vec3 stone;
    float ao=1.,vis=railingSun(P,n),wet=0.;
    if(plaza){
-      vec2 cell=vec2(u*1.5,(C.y+.415)*2.);
-      cell.x+=.5*mod(floor(cell.y),2.);
-      float size=min((.5-abs(fract(cell.x)-.5))/1.5,(.5-abs(fract(cell.y)-.5))*.5);
-      float joint=(1.-smoothstep(.001,.005+fw*.36,size))*fade;
       float band=1.-smoothstep(.238,.251+fw*.24,abs(mod(u+.17,2.)-1.));
       band*=smoothstep(-2.46,-2.43,C.y)*(1.-smoothstep(-.86,-.83,C.y));
-      stone=baseStone*vec3(.95,1.05,1.15)*(.91+.15*cellHash(floor(cell)));
-      stone*=mix(vec3(1.),vec3(.42,.47,.51),band)*(1.-.40*joint);
+      stone=pavingTiles(baseStone*vec3(.95,1.05,1.15),st,fw);
+      stone*=mix(vec3(1.),vec3(.42,.47,.51),band);
       if(groundFinish==1)stone=weatheredPaving(stone,shorelineMaterial(P.xz));
    }else{
       float along=u+.47+(lower?.39:0.);

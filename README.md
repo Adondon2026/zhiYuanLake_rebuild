@@ -26,6 +26,7 @@ Minecraft 创造模式式交互：鼠标环顾，WASD 移动，Ctrl 或双击 W 
 
 ```bash
 python tools/build.py --check
+node tools/test_roaming.js     # 实际几何与步行、跳跃、过桥的无界面回归测试
 python tools/build.py --single
 ```
 
