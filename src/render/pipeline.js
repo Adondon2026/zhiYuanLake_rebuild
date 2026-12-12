@@ -74,5 +74,47 @@ function bakeMap(width,height,filter,clear,render,format=gl.RGBA8){
     return texture;
 }
 function resize(){let d=Math.min(devicePixelRatio||1,1.25)*Number($('scale').value),w=Math.max(1,Math.round(cv.clientWidth*d)),h=Math.max(1,Math.round(cv.clientHeight*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} }
-function pollGPU(){if(!timerExt)return;if(gl.getParameter(timerExt.GPU_DISJOINT_EXT)){for(const q of queries)gl.deleteQuery(q);queries=[];gpuMs=null;return}while(queries.length&&gl.getQueryParameter(queries[0],gl.QUERY_RESULT_AVAILABLE)){let q=queries.shift(),ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gpuMs=gpuMs===null?ms:gpuMs*.85+ms*.15;gl.deleteQuery(q)}}
-
+// Separate, non-overlapping timer queries; no CPU stall to read results.
+let reflectionGPU=null,mainGPU=null,timingMode=null;
+function pollGPU(){
+ if(!timerExt)return;
+ function dispose(q){if(q.reflection){gl.deleteQuery(q.reflection);gl.deleteQuery(q.main);}else gl.deleteQuery(q);}
+ if(gl.getParameter(timerExt.GPU_DISJOINT_EXT)){
+   for(const q of queries)dispose(q);
+   queries=[];gpuMs=null;reflectionGPU=null;mainGPU=null;timingMode=null;return;
+ }
+ while(queries.length){
+   const q=queries[0];
+   if(!q.reflection){
+     if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
+     const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;
+     gpuMs=gpuMs===null?ms:gpuMs*.85+ms*.15;
+     queries.shift();dispose(q);continue;
+   }
+   if(!gl.getQueryParameter(q.reflection,gl.QUERY_RESULT_AVAILABLE)||
+      !gl.getQueryParameter(q.main,gl.QUERY_RESULT_AVAILABLE))break;
+   queries.shift();
+   const r=gl.getQueryParameter(q.reflection,gl.QUERY_RESULT)/1e6,
+     m=gl.getQueryParameter(q.main,gl.QUERY_RESULT)/1e6;
+   dispose(q);
+   if(q.mode!==$('reflectMode').value)continue;
+   if(timingMode!==q.mode){reflectionGPU=null;mainGPU=null;gpuMs=null;timingMode=q.mode;}
+   reflectionGPU=reflectionGPU===null?r:reflectionGPU*.85+r*.15;
+   mainGPU=mainGPU===null?m:mainGPU*.85+m*.15;
+   gpuMs=reflectionGPU+mainGPU;
+ }
+}
+let reflectionFrameStats={mode:null,start:0,frames:0,updates:0};
+function recordReflectionFrame(now,mode,target,updated){
+ const s=reflectionFrameStats,out=$('mirrorStats');
+ if(s.mode!==mode){s.mode=mode;s.start=now;s.frames=0;s.updates=0;if(out)out.textContent='计时中…';}
+ s.frames++;if(updated)s.updates++;
+ if(now-s.start<500)return;
+ const dt=(now-s.start)/1000;
+ const gpu=timingMode===mode&&reflectionGPU!==null?
+   ' · GPU 倒影 '+reflectionGPU.toFixed(1)+' / 总 '+gpuMs.toFixed(1)+' ms':
+   ' · GPU 计时'+(timerExt?'等待中':'不可用');
+ if(out)out.textContent=(target?target.width+'×'+target.height:'岸景')+
+   ' · '+Math.round(s.updates/dt)+' 次/秒 · '+Math.round(s.frames/dt)+' FPS'+gpu;
+ s.start=now;s.frames=0;s.updates=0;
+}
