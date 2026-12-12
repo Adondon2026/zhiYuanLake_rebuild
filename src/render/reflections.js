@@ -44,7 +44,7 @@ function drawLocalMirror(e,view,sun,aspect,now){
  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
  sceneUniforms(main,t.matrix,pivot,sun,[10000,0,10000],1);i1(main,'mirrorPass',1);
- drawShore(main);drawBridgeRails(main,e,'reflection');
+ drawShore(main,t.matrix);drawBridgeRails(main,e,'reflection');
  if(realtime||Math.hypot(e[0]-dockOrigin[0],e[2]-dockOrigin[1])<110)meshDraw(main,floatMesh,zero);
  drawLandscapeCards(t.matrix,realtime?pivot:e,true);
  const right=[Math.cos(heading),0,-Math.sin(heading)];
