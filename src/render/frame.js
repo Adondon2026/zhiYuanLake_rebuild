@@ -5,17 +5,21 @@ function render(now){
  const elapsed=start?Math.max(0,(now-start)/1000):0;
  start=now;clock+=elapsed;
  const dt=Math.min(.15,elapsed);
+ roamProfile?.begin(now,elapsed);
  resize();
  const w=cv.width,h=cv.height,sun=photographicSun();
  const {e,view,right,up}=cameraFrame(dt);
+ roamProfile?.camera();
  const projection=perspective(fov,w/h,clamp((e[1]-5.)*.032,.09,3.),1000);
   const accumulate=beginSample(w,h,e,view,projection,up);
   const vp=mm(projection,look(e,add(e,view),up));
  const halfFov=Math.tan(fov*.5);
  const reuse=accumulate&&phase===8;
  if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
+ roamProfile?.vegetation(reuse);
  bindLighting(photoLights);
  const mirror=drawLocalMirror(e,view,sun,w/h,right,up);
+ roamProfile?.reflection();
   if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
@@ -59,6 +63,7 @@ function render(now){
  drawTreeCards(vp,e,view,right);
   if(accumulate)finishSample(w,h);
  }
- updateMaps(now);finishScreenshot();
+ roamProfile?.main();
+ updateMaps(now);finishScreenshot();roamProfile?.end(now);
  requestAnimationFrame(render);
 }

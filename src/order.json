@@ -38,6 +38,7 @@
   "src/render/reflections.js",
   "src/render/tree-cards.js",
   "src/render/accumulation.js",
+  "src/render/profile.js",
   "src/render/frame.js",
   "src/main.js"
 ]
