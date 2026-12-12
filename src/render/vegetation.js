@@ -1,8 +1,18 @@
+// The terrain and instance transform are static. Compute once per instance.
+const instanceData=new WeakMap();
+function packedInstance(row){
+    let data=instanceData.get(row);
+    if(!data){
+        const [x,z,scale,turn,height,tint]=row;
+        const y=terrainY(x,z);
+        data={y,values:[x,y-.045,z,scale,Math.cos(turn),Math.sin(turn),height,tint]};
+        instanceData.set(row,data);
+    }
+    return data;
+}
 function instances(locations,buffer=gl.createBuffer()){
     const data=new Float32Array(locations.length*8);
-    locations.forEach(([x,z,scale,turn,height,tint],i)=>{
-        data.set([x,terrainY(x,z)-.045,z,scale,Math.cos(turn),Math.sin(turn),height,tint],8*i);
-    });
+    locations.forEach((row,i)=>data.set(packedInstance(row).values,8*i));
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
     return buffer;
@@ -60,6 +70,9 @@ async function prepareVegetation(){
         return {rows,center:mul(center,1/rows.length)};
     });
     grassBuffer=gl.createBuffer();
+    // Populate the cache during initialization, never on the first camera turn.
+    for(const row of TREE_LOCATIONS)packedInstance(row);
+    for(const group of grassGroups)for(const row of group.rows)packedInstance(row);
     const data=await Promise.all([loadPlant('grass',grassBuffer),
         ...[0,1].map(lod=>Promise.all([0,1,2].map(part=>loadPlant(`tree${part}_${lod}`,treeBuffers[lod]))))]);
     [grassModel,...treeModels]=data;
@@ -70,7 +83,7 @@ function chooseTrees(eye,forward,aspect=1,halfFov=.52){
     const halfDiagonal=Math.atan(halfFov*Math.hypot(1,aspect));
     const limit=Math.cos(halfDiagonal);
     for(const [index,tree] of TREE_LOCATIONS.entries()){
-        const relative=[tree[0]-eye[0],terrainY(tree[0],tree[1])+tree[2]*2.0-eye[1],tree[1]-eye[2]];
+        const relative=[tree[0]-eye[0],packedInstance(tree).y+tree[2]*2.0-eye[1],tree[1]-eye[2]];
         const distance=Math.hypot(...relative);
         if(forward&&dot(relative,forward)<distance*limit-6.3)continue;
         if(distance>320)continue;
@@ -135,7 +148,7 @@ function drawReflectionPlants(p,eye,forward,aspect,halfFov){
  if(!reflectionTreeBuffers)reflectionTreeBuffers=[gl.createBuffer(),gl.createBuffer()];
  const levels=[[],[]],ids=[],limit=Math.cos(Math.atan(halfFov*Math.hypot(1,aspect)));
  for(const [index,tree] of TREE_LOCATIONS.entries()){
-   const r=[tree[0]-eye[0],terrainY(tree[0],tree[1])+tree[2]*2-eye[1],tree[1]-eye[2]];
+   const r=[tree[0]-eye[0],packedInstance(tree).y+tree[2]*2-eye[1],tree[1]-eye[2]];
    const d=Math.hypot(...r),radius=Math.max(6.3,4.6*tree[2]);
    if(d>550+radius||dot(r,forward)<d*limit-radius)continue;
    const lod=d<27?0:1;levels[lod].push(tree);ids.push(index+':'+lod);
