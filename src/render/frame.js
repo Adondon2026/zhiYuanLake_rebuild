@@ -8,24 +8,31 @@ function render(now){
  const dt=Math.min(.15,elapsed);
  roamProfile?.begin(now,elapsed);
  resize();
- const w=cv.width,h=cv.height,sun=photographicSun();
- const {e,view,right,up}=cameraFrame(dt);
+ const outW=cv.width,outH=cv.height,sun=photographicSun();
+ const {e,view,right,up}=voyageEnabled?voyageCamera(now):cameraFrame(dt);
  roamProfile?.camera();
- const projection=perspective(fov,w/h,clamp((e[1]-5.)*.032,.09,3.),1000);
-  const accumulate=beginSample(w,h,e,view,projection,up);
-  const vp=mm(projection,look(e,add(e,view),up));
+ const aspect=outW/outH,near=clamp((e[1]-5.)*.032,.09,3.);
+ const projection=perspective(fov,aspect,near,1000);
+ const temporal=prepareTemporalFrame(outW,outH,projection,e,view,up,near,now);
+ const w=temporal?temporal.width:outW,h=temporal?temporal.height:outH;
+ const accumulate=!temporal&&beginSample(w,h,e,view,projection,up);
+ const vp=mm(projection,look(e,add(e,view),up));
  const halfFov=Math.tan(fov*.5);
  const reuse=accumulate&&phase===8;
- if(!reuse){chooseTrees(e,view,w/h,halfFov);chooseGrass(e,view,w/h,halfFov);}
+ if(!reuse){chooseTrees(e,view,aspect,halfFov);chooseGrass(e,view,aspect,halfFov);}
  // A planar reflection contributes only where an actual water triangle can
  // intersect the main frustum. No visibility guess based on camera heading.
  const waterVisible=!mirrorVisibilityCull||clipGeometryVisible(water,vp,tideOffset);
  roamProfile?.vegetation(reuse,accumulate,waterVisible);
  bindLighting(photoLights);
- const mirror=waterVisible?drawLocalMirror(e,view,sun,w/h,right,up):null;
+ const mirror=waterVisible?drawLocalMirror(e,view,sun,aspect,right,up):null;
  roamProfile?.reflection();
  roamProfile?.phase(reuse?'water':'mainSetup');
-  if(accumulate){
+ temporalDrawing=!!temporal;
+ if(temporal){
+   gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,temporal.scene.buffer);
+ }else if(accumulate){
     gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,satellite);
     gl.bindFramebuffer(gl.FRAMEBUFFER,stillFrame.buffer);
   }
@@ -63,13 +70,15 @@ function render(now){
  roamProfile?.phase('farGround');meshDraw(main,farGround,zero);
  roamProfile?.phase('sky');
  gl.depthMask(false);gl.useProgram(skyP);gl.bindVertexArray(empty);
- v3(skyP,'forward',view);v3(skyP,'right',right);v3(skyP,'up',up);v3(skyP,'sun',sun);f1(skyP,'aspect',w/h);i1(skyP,'materials',2);plantUniforms(skyP);i1(skyP,'hdrSky',11);i1(skyP,'directionalLight',Number(useDirectionalSky()));f1(skyP,'halfFov',halfFov);
+ v3(skyP,'forward',view);v3(skyP,'right',right);v3(skyP,'up',up);v3(skyP,'sun',sun);f1(skyP,'aspect',aspect);gl.uniform2f(u(skyP,'sampleJitter'),projection[8],projection[9]);i1(skyP,'materials',2);plantUniforms(skyP);i1(skyP,'hdrSky',11);i1(skyP,'directionalLight',Number(useDirectionalSky()));f1(skyP,'halfFov',halfFov);
  gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
  sceneUniforms(vegetationProgram,vp,e,sun,ship);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  drawCalls=0;renderedTriangles=0;drawPlants(vegetationProgram,true,true);gl.disable(gl.BLEND);
  roamProfile?.phase('treeCards');drawTreeCards(vp,e,view,right);
-  if(accumulate){roamProfile?.phase('resolve');finishSample(w,h);}
+  if(temporal){roamProfile?.phase('temporalResolve');resolveTemporal(temporal);}
+  else if(accumulate){roamProfile?.phase('resolve');finishSample(w,h);}
  }
+ temporalDrawing=false;
  roamProfile?.main();
  updateMaps(now);finishScreenshot();roamProfile?.end(now);
  responsiveEnd();

@@ -1,7 +1,7 @@
 // Scene compiler, stage 2: rasterize surface radiance into two texture arrays.
 // Cache format: encoded linear radiance + octahedral normal/roughness/spec strength.
 const bakedWorldOptions=new URLSearchParams(location.search);
-const bakedWorldEnabled=bakedWorldOptions.get('world')!=='live';
+const bakedWorldEnabled=['baked','fast'].includes(bakedWorldOptions.get('world'))||bakedWorldOptions.get('compile')==='1';
 const bakedQualityGuard=bakedWorldOptions.get('world')!=='fast';
 let bakedWorld=null,bakedSurfaceProgram=null,bakedWorldStats=null;
 const bakedRuntimeVS=vs.replace('uniform mat4 vp;','layout(location=5) in vec3 atlas;out vec2 bakeUV;flat out float bakeLayer;uniform mat4 vp;').replace('C=rgb;M=mat;','C=rgb;M=mat;bakeUV=atlas.xy;bakeLayer=atlas.z;');

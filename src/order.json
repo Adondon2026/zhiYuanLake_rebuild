@@ -41,6 +41,8 @@
   "src/render/solid-pass.js",
   "src/render/reflections.js",
   "src/render/tree-cards.js",
+  "src/render/temporal.js",
+  "src/render/voyage.js",
   "src/render/accumulation.js",
   "src/render/profile.js",
   "src/render/responsive.js",

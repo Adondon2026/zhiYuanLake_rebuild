@@ -4,7 +4,7 @@ const roamProfile=(()=>{
  let ext=null,pending=[],active=null,previous=null,rows=[],gpuRows=[],last=0,index=0,history=[];
  const groups={
   mirror:['mirrorSetup','mirrorDepth','mirrorGeometry','mirrorVegetation'],
-  main:['mainSetup','solidDepth','solidGeometry','landscapeCards','water','farGround','sky','treeMeshes','grass','treeCards','resolve']
+  main:['mainSetup','solidDepth','solidGeometry','landscapeCards','water','farGround','sky','treeMeshes','grass','treeCards','resolve','temporalResolve']
  };
  function poll(){
   if(!ext)return;
@@ -42,9 +42,9 @@ const roamProfile=(()=>{
     gpuMs:{reflection:summary(g,'mirror'),main:summary(g,'main'),total:summary(g,'total'),stages}
    };
   }
-  const record={version:5,responsiveness:responsiveStats(),bakedWorld:bakedWorldStats?JSON.parse(JSON.stringify(bakedWorldStats)):null,solidShader:solidShaderActive,depthPrepass:solidPrepassActive,solidCull,canvas:[cv.width,cv.height],quality:settings.quality,fov:Math.round(fov*180/Math.PI*10)/10,mirrorCull:mirrorVisibilityCull,report:out};
+  const record={version:6,temporal:temporalStats(),voyage:voyageEnabled,responsiveness:responsiveStats(),bakedWorld:bakedWorldStats?JSON.parse(JSON.stringify(bakedWorldStats)):null,solidShader:solidShaderActive,depthPrepass:solidPrepassActive,solidCull,canvas:[cv.width,cv.height],quality:settings.quality,fov:Math.round(fov*180/Math.PI*10)/10,mirrorCull:mirrorVisibilityCull,report:out};
   history.push(record);if(history.length>60)history.shift();
-  console.log('[Roaming profile v5] ms',JSON.stringify(record));
+  console.log('[Roaming profile v6] ms',JSON.stringify(record));
   rows=[];gpuRows=[];
  }
  function closeStage(){
@@ -65,7 +65,7 @@ const roamProfile=(()=>{
   begin(now,elapsed){
    if(index===0){
     ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');last=now;
-    console.info('Roaming profile v5 active; GPU timer:',!!ext,'Export: copy(JSON.stringify(roamingProfileReports()))');
+    console.info('Roaming profile v6 active; GPU timer:',!!ext,'Export: copy(JSON.stringify(roamingProfileReports()))');
    }
    // rAF interval belongs to the preceding submitted frame, not the new pose.
    if(previous&&elapsed>0&&elapsed<1){previous.frame=elapsed*1000;rows.push(previous);}

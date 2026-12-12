@@ -11,7 +11,7 @@ const fs=`#version 300 es
 precision highp float;in vec3 P,N,C,L;flat in float M;uniform vec3 eye,sun,ship;uniform float t,fill,realism;uniform int materialTrial;uniform int tex,waves,shadows,reflection,wake,gi,photoTone;uniform highp sampler2D bankAtlas,shipViews; uniform float wakePower,trailLength;uniform sampler2D shadowWorld,shadowShip,ambientMap,shoreA,shoreB;uniform mat4 lightWorld,lightShip;uniform int restored,localShadow,mirrorAvailable,mirrorPass;
 uniform mat4 mirrorVP;
 uniform sampler2D mirrorMap;uniform int isShip,baking;uniform sampler2D detail,ripple;uniform highp sampler2DArray materials;layout(location=0) out vec4 outColor;
-uniform float tideOffset;uniform int refined;
+uniform float tideOffset;uniform int refined;uniform int temporalScene;
 uniform int scannedAssets;
 uniform highp sampler2DArray scanMaps, plantMaps;uniform highp sampler2D canopyAtlas;
 uniform highp samplerCube hdrSky;
@@ -959,4 +959,4 @@ else{
  if(M==24.&&baking==0){
    float horizon=smoothstep(320.,635.,length(P.xz))*(1.-smoothstep(42.,140.,eye.y));
    col=mix(col,vec3(.385,.448,.529),horizon);
- }col=mix(col,mist+vec3(.14,.09,.025)*glow,haze*.88);outColor=vec4(baking==1&&scannedAssets==1?pow(clamp(col*.55,0.,1.),vec3(1./2.2)):tone(col),baking==1?1.:coverage);}`;
+ }col=mix(col,mist+vec3(.14,.09,.025)*glow,haze*.88);outColor=vec4(baking==1&&scannedAssets==1?pow(clamp(col*.55,0.,1.),vec3(1./2.2)):tone(col),baking==1?1.:((temporalScene==1&&(M==9.||M==23.||M==5.||M==25.||M==26.))?0.:coverage));}`;

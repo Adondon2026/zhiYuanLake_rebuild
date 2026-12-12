@@ -50,7 +50,7 @@ function markRoamInput(stamp=performance.now()){
  if(Number.isFinite(stamp)&&stamp>=0&&stamp<=lastActivity+1)lastInputStamp=stamp;
 }
 function responsiveActive(now){
- return now-lastActivity<900||(!screen&&document.pointerLockElement===cv&&(
+ return voyageEnabled||now-lastActivity<900||(!screen&&document.pointerLockElement===cv&&(
  keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||
  keys.has('Space')||flying&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))||
  !flying&&!grounded||Math.hypot(...velocity)>.02));
@@ -112,7 +112,7 @@ function responsiveStats(){
   submittedFrames,skippedFrames,completedFrames,pendingGPU:gpuFrames.length,
   callbackMs:metric(callbackIntervals),submittedMs:metric(submittedIntervals),
   fenceObservedMs:metric(fenceLatency),inputToSubmitMs:metric(inputSubmitAge),
-  baked:!!bakedWorld,bake:bakedWorldStats?JSON.parse(JSON.stringify(bakedWorldStats)):null};
+  temporal:temporalStats(),voyage:voyageEnabled,baked:!!bakedWorld,bake:bakedWorldStats?JSON.parse(JSON.stringify(bakedWorldStats)):null};
 }
 window.roamingStatus=()=>responsiveStats();
 document.addEventListener('visibilitychange',()=>{

@@ -36,7 +36,7 @@ function sceneUniforms(p,vp,eye,sun,ship,bake=0,lighting=photoLights){
     i1(p,'materials',2);
     gl.uniform1fv(u(p,'photoLayers[0]'),photoLayers);
     i1(p,'isShip',0);
-    i1(p,'baking',bake);
+    i1(p,'baking',bake);i1(p,'temporalScene',Number(temporalDrawing&&!bake));
     for(const [i,k] of ['shadowWorld','shadowShip','ambientMap','shoreA','shoreB'].entries())i1(p,k,3+i);
     plantUniforms(p);
 }
@@ -73,4 +73,4 @@ function bakeMap(width,height,filter,clear,render,format=gl.RGBA8){
     }
     return texture;
 }
-function resize(){let d=Math.min(devicePixelRatio||1,1.25)*settings.quality*renderScale,w=Math.max(1,Math.round(cv.clientWidth*d)),h=Math.max(1,Math.round(cv.clientHeight*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} }
+function resize(){let d=Math.min(devicePixelRatio||1,1.25)*settings.quality*(temporalEnabled()?1:renderScale),w=Math.max(1,Math.round(cv.clientWidth*d)),h=Math.max(1,Math.round(cv.clientHeight*d));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h} }
