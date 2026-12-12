@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>致远湖 V0.23 · 激光雷达岸壁与可调水位</title>
+<link rel="stylesheet" href="src/ui/style.css">
+<canvas id="c" aria-label="致远湖的实时三维场景"></canvas>
+<div id="startup" role="status">正在加载致远湖场景…</div>
+<header>
+<section class="glass panel hideable">
+<div class="topline"><h1>致远湖</h1><span class="area">湖区实景</span><span class="version">V0.23</span><button id="compare" disabled aria-pressed="true" title="切换雷达细化和原版岸壁 · B">雷达岸壁</button></div>
+<nav aria-label="岸壁观察视角"><button data-view="quay">沿岸近景</button><button data-view="sill">贴水观察</button><button data-view="rim">岸上俯看</button><button data-view="boat">水面视角</button></nav>
+<div class="tide"><label for="tide">相对水位</label><input id="tide" type="range" min="-5" max="12" step="1" value="0" disabled><output id="tideValue" for="tide">0 cm</output><button id="mean" disabled>归零</button></div>
+<details id="more"><summary>更多视角与设置</summary>
+<nav aria-label="湖区视角">
+<button data-view="walk">码头步行</button><button data-view="pontoon">浮台近景</button><button data-view="landing">码头全景</button><button data-view="bridge">双桥水线</button><button data-view="bridgewalk">桥上步行</button><button data-view="under">桥下</button><button data-view="west">西桥水线</button><button data-view="river">西侧河道</button><button data-view="park">湖畔全景</button><button data-view="aerial">湖区鸟瞰</button></nav>
+<div class="controlrow"><button id="fly" aria-pressed="false">自由飞行 · F</button><button id="resetCamera" title="Home">复位</button><small id="flySpeed"></small></div>
+<div class="controlrow"><label>分辨率 <select id="scale"><option value=".70">70%</option><option value=".85" selected>85%</option><option value="1">100%</option></select></label></div>
+<details class="lightSettings"><summary>光照与材质</summary><div class="controlrow">
+<button id="baselineLighting" aria-pressed="false">V0.9</button><button id="restoredLighting" aria-pressed="true">恢复 V11</button>
+</div><div class="lightInputs">
+<label><input id="directionalLight" type="checkbox" checked> 方向天空光</label><label><input id="groundFinish" type="checkbox" checked> 沿岸与水面材质</label>
+<label>天空补光 <input id="skyFill" type="range" min="0" max="100" value="35"><output id="fillReadout">0.35</output></label>
+<label><input id="contactAO" type="checkbox" checked> 局部环境遮蔽</label><label><input id="localShadow" type="checkbox" checked> 高精度阴影</label>
+<label><input id="bakedPenumbra" type="checkbox" checked> 桥面与岸阶半影</label><label><input id="stoneFinish" type="checkbox" checked> 石材磨损与湿痕</label>
+<label><input id="riserBounce" type="checkbox" checked> 岸阶反弹光</label><label><input id="roundRails" type="checkbox" checked> 近距离圆栏杆</label></div><div class="controlrow"><button data-view="bridgehead">桥头对照</button><button data-view="docksteps">码头近看</button><button data-view="lakewide">双桥广角</button></div></details>
+<div class="controlrow"><label>倒影 <select id="reflectMode"><option value="cache" selected>局部缓存</option><option value="live">近景精细</option><option value="bank">V0.10 岸景</option></select></label>
+<label><input id="forestLOD" type="checkbox" checked> 远景林带优化</label></div>
+<small id="status" role="status">正在加载场景</small>
+<small class="about">浮台东侧约 12 米参考两趟雷达扫描。上沿外挑约 24 厘米。按 B 对照岸壁，按 H 隐藏或显示界面。水位以原场景为零，滑块用于演示，不代表实测潮差。</small>
+</details>
+</section>
+<div class="tools"><button id="clean" title="H">隐藏界面</button></div>
+</header>
+
+<footer class="hideable"><small class="glass" id="hint">右键拖动环顾 · WASD 移动 · Shift＋滚轮缩放镜头</small>
+<div class="glass" id="credit">岸线 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · 码头参考 <a href="https://news.sjtu.edu.cn/hlxy/20180406/68587.html">岸景参考</a> · <a href="https://map.sjtu.edu.cn/">交大电子地图</a><br>卫星底图 Esri World Imagery · 浮台材质 <a href="https://ambientcg.com/view?id=Plastic001">ambientCG</a> · 扫描资产 <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Poly Haven</a></div></footer>
+<script src="dist/scene.js"></script>
+</html>

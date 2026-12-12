@@ -1,0 +1,1 @@
+const displaySkyFaces=["assets/display-sky/991-1.webp", "assets/display-sky/991-2.webp", "assets/display-sky/991-3.webp", "assets/display-sky/991-4.webp", "assets/display-sky/991-5.webp", "assets/display-sky/991-6.webp"];

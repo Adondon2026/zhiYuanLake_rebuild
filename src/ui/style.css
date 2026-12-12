@@ -1,0 +1,30 @@
+*{box-sizing:border-box}body{margin:0;background:#334951;color:#f3f7f5;font:14px/1.5 system-ui,'Microsoft YaHei',sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}header,footer{position:fixed;left:18px;right:18px;display:flex;gap:10px;align-items:start;justify-content:space-between;pointer-events:none}header{top:18px}footer{bottom:14px;align-items:end}.glass{pointer-events:auto;background:#162321e8;border:1px solid #e7f4e02e;border-radius:11px;padding:10px 13px}h1{font-size:18px;margin:0 0 7px}nav{display:flex;flex-wrap:wrap;gap:5px}button,select{color:#eef5ee;background:#2b413b;border:1px solid #acbfb74d;border-radius:6px;padding:6px 9px;font:inherit}button{cursor:pointer}button[aria-pressed=true]{background:#b8d6c0;color:#12251b}a{color:#e0ebe0}small{display:block;color:#cbd9d1}#credit{text-align:right;font-size:11px}#status{margin-top:6px}.lightSettings{margin-top:7px}.lightSettings summary{cursor:pointer}.lightInputs{display:grid;gap:5px;margin-top:6px}.lightInputs label{display:flex;align-items:center;gap:6px}#fillReadout{font-variant-numeric:tabular-nums}.controlrow{display:flex;align-items:center;gap:5px;margin-top:7px}#flySpeed{font-variant-numeric:tabular-nums;margin-left:4px}@media(max-width:620px){header,footer{inset-inline:9px;gap:6px}header{flex-wrap:wrap}button,select{padding:5px 7px}#credit{max-width:46%}}body.clean .hideable{visibility:hidden}
+header{z-index:3}
+.glass,.tools button{background:rgba(15,31,30,.88);border:1px solid #e3f1ee35;box-shadow:0 4px 22px #10201f26;backdrop-filter:blur(12px)}
+.panel{width:min(370px,calc(100vw - 110px));padding:12px 14px;max-height:calc(100dvh - 36px);overflow:auto;scrollbar-width:thin}
+.topline,.tide{display:flex;gap:9px;align-items:center}
+.topline{margin-bottom:10px}.topline h1{font-size:18px;letter-spacing:.07em;margin:0}
+.area,.version{font-size:12px;color:#c5d7d3}.version{font-variant-numeric:tabular-nums;font-size:11px;color:#b4c9bf}
+button,select{font-size:13px;background:#ffffff0b;border-color:#c6ebe433;line-height:1.5}
+button:hover,summary:hover{background:#ffffff21}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #e6fff9;outline-offset:2px}
+button[aria-pressed=true]{color:#112c28;background:#c4e4d6}
+button:disabled{opacity:.52}
+#compare{margin-left:auto;padding:4px 8px}#compare:after{content:'B';display:inline-block;border:1px solid currentColor;font-size:10px;line-height:13px;border-radius:3px;padding:0 3px;margin-left:7px;opacity:.72;vertical-align:1px}
+.panel nav{display:grid;grid-template-columns:repeat(4,1fr)}
+.panel nav button{padding:6px 2px}#more nav{margin:8px 0 10px;grid-template-columns:repeat(3,1fr)}
+.tide{margin-top:11px;padding-top:9px;border-top:1px solid #edf8ff24;font-size:13px}
+.tide input{min-width:35px;flex:1;accent-color:#b2d9cc;cursor:pointer}
+.tide output{font-variant-numeric:tabular-nums;text-align:right;min-width:48px}.tide button{font-size:12px;padding:3px 7px}
+#more{margin-top:8px;font-size:13px}summary{color:#dbe8e2;cursor:pointer}.about{margin:10px 0 3px;color:#c4d4ce;line-height:1.7;font-size:12px}
+.tools{pointer-events:auto}.tools button{border-radius:8px;padding:8px 12px}
+body.clean .tools{opacity:0;transition:opacity .2s}
+body.clean .tools:hover,body.clean .tools:focus-within{opacity:1}
+#hint{font-size:12px;max-width:49vw}.controlrow{flex-wrap:wrap}
+@media(max-width:560px){.panel{width:calc(100vw - 20px);padding:9px 10px}.topline{padding-right:76px;gap:6px}.tools{position:absolute;right:9px;top:10px}.tools button{padding:4px 7px}.version{display:none}#credit{display:none}#hint{max-width:100%;font-size:11px}.area{font-size:11px}}
+@media(max-height:580px){footer{display:none}.panel{max-height:calc(100dvh - 30px)}header{top:10px}}
+#startup{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#122821e8;border-radius:8px;padding:12px 18px;max-width:min(92vw,680px);z-index:5;max-height:50dvh;overflow:auto}
+body[data-renderer=ready] #startup{display:none}
+body:not([data-renderer=ready]) .panel{pointer-events:none;opacity:.72}
+body[data-renderer=error] #startup{white-space:pre-wrap}
+@media(max-width:350px){.area{display:none}}
+
