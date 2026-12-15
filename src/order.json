@@ -1,5 +1,6 @@
 [
   "src/core/context.js",
+  "src/render/daylight.js",
   "src/render/scene-shaders.js",
   "src/assets/display-sky.js",
   "src/render/sky-shaders.js",
@@ -16,6 +17,7 @@
   "src/render/pipeline.js",
   "src/scene/survey-geometry.js",
   "src/scene/quay.js",
+  "src/assets/dock-shell.js",
   "src/scene/waterfront.js",
   "src/core/polygon.js",
   "src/scene/lake-boundary.js",
@@ -34,10 +36,13 @@
   "src/ui/camera.js",
   "src/ui/map.js",
   "src/render/mirror-target.js",
+  "src/render/shrubs.js",
+  "src/render/willows.js",
   "src/render/landscape-cards.js",
   "src/compiler/surface-layout.js",
   "src/compiler/surface-cache.js",
   "src/compiler/surface-gpu.js",
+  "src/render/shore-detail.js",
   "src/render/solid-pass.js",
   "src/render/reflections.js",
   "src/render/tree-cards.js",
@@ -47,5 +52,7 @@
   "src/render/profile.js",
   "src/render/responsive.js",
   "src/render/frame.js",
+  "src/assets/lake-pages.js",
+  "src/render/lake-light.js",
   "src/main.js"
 ]

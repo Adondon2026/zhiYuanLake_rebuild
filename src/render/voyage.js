@@ -7,7 +7,7 @@ function voyageCandidate(){
  for(const radius of [6,4,2,1]){
   let safe=true;
   for(let i=0;i<96;i++){const a=i*Math.PI/48,x=center[0]+radius*Math.cos(a),z=center[1]+radius*Math.sin(a);const [u,v]=dockLocal(x,z);
-   if(!isWater(x,z)||onFloat(u,v)||!boatCanMove(x,z)){safe=false;break;}
+   if(!isWater(x,z)||onFloat(u,v)||!boatCanMove(x,z,waterLevel+tideOffset+1.675)){safe=false;break;}
   }
   if(safe)return {center,radius};
  }

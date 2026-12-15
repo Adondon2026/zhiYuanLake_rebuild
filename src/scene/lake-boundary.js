@@ -26,7 +26,7 @@ const lakePolys=[eastWater,westWater,...surveyWater.slice(5).filter(p=>Math.abs(
  function bridgeTop(t){
    if(t<0||t>1){
      const a=clamp(Math.max(-t,t-1)/bridgeApproach,0,1);
-     const landing=t<0?.202:.222;
+     const landing=t<0?dockPavingHeight+.004:.214;
      return .57+(landing-.57)*a*a*(3-2*a);
    }
    const ramp=Math.max(0,Math.min(1,t/.15,(1-t)/.15));
@@ -126,19 +126,36 @@ function buildWestChannel(b,wet){
       const ribbon=(a,c,h,col)=>b.face([point(a,d,h),point(c,d,h),point(c,e,h),point(a,e,h)],col,44,[0,1,0]);
       ribbon(-half,half,0,'55565a');
       ribbon(-.055,.055,.012,'e1ce9a');
-      b.face([point(-half,d,-.57),point(half,d,-.57),point(half,e,-.57),point(-half,e,-.57)],'747573',36,[0,-1,0]);
+      b.face([point(-half,d,-.57),point(half,d,-.57),point(half,e,-.57),point(-half,e,-.57)],[cx,half,-1],36,[0,-1,0]);
       for(const side of [-1,1]){
         const x=side*half;
         ribbon(x,x-side*1.65,.075,'b38b81');
         ribbon(x-side*1.74,x-side*1.86,.014,'dfdacf');
-        const wall=(h,k,col)=>b.face([point(x,d,h),point(x,e,h),point(x,e,k),point(x,d,k)],col,36,[side,0,0]);
-        wall(-.57,.13,'b8b1a4');
-        wall(.13,.36,'aaa99f');
-        wall(1.,1.13,'ccc4b5');
+        // Pass actual height below the deck to the fascia shader. Keep the
+        // triangle order of the baked UV charts even on the curved approaches.
+        const a0=point(x,d,-.57),a1=point(x,e,-.57),a2=point(x,e,.13),a3=point(x,d,.13);
+        const normal=[side,0,0];
+        b.texturedTriangle(a0,a1,a2,[[d,.57,-2],[e,.57,-2],[e,-.13,-2]],36,normal);
+        b.texturedTriangle(a0,a2,a3,[[d,.57,-2],[e,-.13,-2],[d,-.13,-2]],36,normal);
+        const rail=(low,high,radius,color)=>{
+          const a=x-radius,c=x+radius;
+          b.face([point(a,d,high),point(a,e,high),point(c,e,high),point(c,d,high)],color,36,[0,1,0]);
+          b.face([point(a,d,low),point(c,d,low),point(c,e,low),point(a,e,low)],[cx,half,-3],36,[0,-1,0]);
+          for(const dir of [-1,1]){
+            const edge=x+radius*dir;
+            b.face([point(edge,d,low),point(edge,e,low),point(edge,e,high),point(edge,d,high)],color,36,[dir,0,0]);
+          }
+        };
+        rail(.12,.32,.128,'a09d92');
+        rail(.984,1.09,.114,'bcb7aa');
         for(let j=0;j<4;j++){
-          const [x0,y0,z0]=point(x,d+j*.3675);
-          const w=j===0?.23:.095;
-          b.box(x0,y0+.12,z0,w,1.02,w,'b9b3ab','b9b3ab',36);
+          const [x0,y0,z0]=point(x,d+(e-d)*j/4);
+          if(j===0){
+            b.box(x0,y0+.11,z0,.216,1.012,.216,'c4beae','aba698',36);
+            b.box(x0,y0+1.12,z0,.258,.053,.258,'d1cabb','b2ad9e',36);
+          }else{
+            b.cyl(x0,y0+.25,z0,.064,.79,'aaa698',36,8,.058);
+          }
         }
       }
     }
@@ -147,7 +164,7 @@ function buildWestChannel(b,wet){
 
 const isWater=(x,z)=>inside(connectedLake,x,z)||inside(westChannel,x,z);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-const terrainY=(x,z)=>inside(lakeside[1].p,x,z)?.24:.044;
+const terrainY=(x,z)=>inside(lakeside[1].p,x,z)?.32:.044;
 function flat(b,p,y,color,mat){
  for(const ids of triangulate(p))b.face(ids.map(i=>[p[i][0],y,p[i][1]]),color,mat,[0,1,0]);
 }

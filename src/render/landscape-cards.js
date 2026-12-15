@@ -3,13 +3,22 @@ const vegetationCardVS=`#version 300 es
 precision highp float;
 layout(location=4) in vec4 placement;
 layout(location=5) in vec4 style;
-uniform mat4 vp;uniform vec3 eye;
+uniform mat4 vp;uniform vec3 eye,sun;flat out vec2 sunFrame;
 out vec2 localUV;flat out vec4 cardInfo;flat out float elevationFade;
+flat out vec4 air;
+uniform mediump int mirror,directionalLight;uniform float level,willowReach;
+${airGLSL}
 const vec2 corners[6]=vec2[6](vec2(-1,0),vec2(1,0),vec2(1,1),vec2(-1,0),vec2(1,1),vec2(-1,1));
 void main(){
+ float d=length(eye-placement.xyz);
+ // Fully geometric trees need no atlas fragments, even behind translucent leaves.
+ if((style.y==1.||style.y==5.)&&d<willowReach*.76){
+   gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  vec2 a=corners[gl_VertexID];
  vec2 delta=eye.xz-placement.xz;
  vec2 along=normalize(vec2(delta.y,-delta.x)+vec2(.0001));
+ sunFrame=vec2(dot(sun.xz,along)*sign(style.z),dot(sun.xz,normalize(delta+vec2(.001))));
  float center=style.y==7.?.331:style.y==8.?.407:.5;
   float anchor=style.z<0.?1.-center:center;
   vec2 horizontal=placement.xz+along*((a.x*.5+.5-anchor)*placement.w);
@@ -19,49 +28,79 @@ void main(){
   vec3 p=vec3(horizontal.x,placement.y+a.y*style.x*(1.-.57*tilt),horizontal.y);
  localUV=vec2(a.x*.5+.5,1.-a.y);
  if(style.z<0.)localUV.x=1.-localUV.x;
- float d=length(eye-placement.xyz);
+ vec3 midpoint=placement.xyz+vec3(0.,.52*style.x,0.);
+ air=airPath(midpoint-eye,sun,midpoint.y-level,mirror==1,directionalLight==1);
  cardInfo=vec4(style.y,style.z,style.w,d);
  
  elevationFade=smoothstep(3.,8.,d);
  gl_Position=vp*vec4(p,1.);
+ // Keep the dissolving proxy behind the real crown. Only retreat its depth,
+ // so the billboard stays registered to its root in screen space.
+ if(mirror==0&&(style.y==1.||style.y==5.)&&d<willowReach&&gl_Position.w>.01){
+   float offset=.69*placement.w*(1.-smoothstep(.93*willowReach,willowReach,d));
+   vec4 back=vp*vec4(p+normalize(p-eye)*offset,1.);
+   gl_Position.z=back.z*gl_Position.w/back.w;
+ }
 }`;
 const vegetationCardFS=`#version 300 es
 precision highp float;
+${filmGLSL}
+flat in vec4 air;
 in vec2 localUV;flat in vec4 cardInfo;flat in float elevationFade;
-uniform sampler2D atlas;uniform int mirror,directionalLight;
+flat in vec2 sunFrame;uniform float reach,willowReach;uniform sampler2D atlas;uniform int mirror,directionalLight;
 out vec4 color;
+${shrubDither}
 void main(){
- vec2 tile=vec2(mod(cardInfo.x,3.),floor(cardInfo.x/3.));
+ float species=cardInfo.x==9.?2.:cardInfo.x;
+ vec2 tile=vec2(mod(species,3.),floor(species/3.));
  vec2 uv=(tile+clamp(localUV,.006,.994))/3.;
  vec4 v=texture(atlas,uv,-.24);
- if(v.a*elevationFade<.28)discard;
- vec3 rgb=v.rgb/max(v.a,.32);
+ float proxy=1.;
+ if((species==1.||species==5.)&&cardInfo.w<willowReach){
+   proxy=smoothstep(willowReach*.76,willowReach,cardInfo.w);
+   if(mirror==1&&shrubMask()>=proxy)discard;
+ }
+ // Use subpixel coverage only in the colour pass. Reflection alpha is
+ // reserved for the lake's sky/geometry mask.
+ float alpha=v.a*(cardInfo.x==9.?1.:elevationFade);
+ if(alpha<(mirror==1?.28:.115))discard;
+ if(cardInfo.x==9.&&shrubMask()>=smoothstep(reach*.62,reach,cardInfo.w))discard;
+ vec3 rgb=v.rgb/max(v.a,.15);
  vec3 radiance=pow(rgb,vec3(2.2))*abs(cardInfo.y);
- vec3 haze=directionalLight==1?vec3(.28,.38,.48):vec3(.35,.39,.39);
- float density=directionalLight==1?.00090:.00148;
  if(directionalLight==1){
     float luma=dot(radiance,vec3(.2126,.7152,.0722));
     float height=1.-localUV.y;
     float crown=.55+.57*smoothstep(.12,.78,height);
-    if(cardInfo.x==2.)crown*=.78;
-    if(cardInfo.x>=3.){
+    // Fit a rounded envelope to the upper foliage only. Keep the original
+    // leaf shading and rotate the illumination with the view, including mirrors.
+    vec2 leaf=vec2((localUV.x-.5)*2.,(height-.60)*2.24);
+    if(species==2.)leaf.y=(height-.43)*1.75;
+    float depth=sqrt(max(0.,1.-dot(leaf,leaf)));
+    float facing=leaf.x*sunFrame.x+leaf.y*.742+depth*sunFrame.y;
+    float lit=smoothstep(-.47,.81,facing);
+    float scatter=smoothstep(.22,.68,-sunFrame.y)*(1.-depth);
+    float crownMask=smoothstep(.17,.52,height);
+    crown*=mix(.88,.69+.59*lit+.19*scatter,crownMask);
+    radiance*=mix(vec3(.82,.94,1.04),vec3(1.03,1.,.93),lit);
+    if(species==2.)crown*=.94;
+    if(species>=3.){
       float alongLight=clamp(.5+.36*cardInfo.z+.14*height,0.,1.);
       crown*=mix(.52,.81,alongLight);
       radiance*=vec3(.76,.86,.88);
       if(cardInfo.x==5.||cardInfo.x==6.)radiance*=.80;
     }
     vec3 variation=mix(vec3(.78,.97,1.08),vec3(1.08,1.04,.81),.5+.5*cardInfo.z);
-    radiance*=variation*crown*mix(.52,1.03,smoothstep(.012,.19,luma));
+    radiance*=variation*crown*mix(.64,.96,smoothstep(.01,.21,luma));
+    radiance=mix(radiance,vec3(dot(radiance,vec3(.2126,.7152,.0722))),.09);
+    radiance*=mix(vec3(.76,.84,.96),vec3(1.02,1.,.90),smoothstep(.02,.67,height));
  }
- radiance=mix(radiance,haze,.88*(1.-exp(-max(0.,cardInfo.w-48.)*density)));
+ radiance=mix(radiance,air.rgb,air.a);
  if(mirror==1){color=vec4(pow(clamp(radiance*.55,0.,1.),vec3(1./2.2)),1.);return;}
- radiance*=1.16;
- vec3 film=(radiance*(2.51*radiance+.03))/(radiance*(2.43*radiance+.59)+.14);
- color=vec4(pow(clamp(film,0.,1.),vec3(1./2.2)),1.);
+ color=vec4(daylightFilm(radiance),smoothstep(.095,.646,alpha)*proxy);
 }`;
 // Cache the ground projection of every park cutout in the scan array at load time.
 // Red stores sunlight transmittance, green stores short-range ground contact.
-function bakeParkShade(image,positions){
+function bakeParkShade(image,positions,shrubs){
   const size=1024,scale=size/512;
   function plane(){
     const canvas=document.createElement('canvas');
@@ -92,6 +131,31 @@ function bakeParkShade(image,positions){
     if(flip)cast.scale(-1,1);
     cast.drawImage(silhouettes,(species%3)*512,Math.floor(species/3)*512,512,512,-w*anchor,-h,w,h);
     stamp(x,z,w*.51,.44);stamp(x,z,Math.max(1.6,w*.16),.78);
+  }
+  // Ground contact for the nearby 3D trunks, already shadowed by the depth pass.
+  // This only changes the existing green channel, never the cast silhouette.
+  for(const [x,z,r] of TREE_LOCATIONS){
+    const u=(x+256)*scale,v=(z+200)*scale;
+    stamp(u,v,scale*(.66+1.47*r),.46);
+    stamp(u,v,scale*(.58+.54*r),.92);
+  }
+  // Precompute a softened footprint for every near branch cluster.
+  cast.setTransform(1,0,0,1,0,0);
+  cast.globalAlpha=1;
+  for(const g of shrubs?.groups||[]){
+    const r=g.rows;
+    for(let i=0;i<r.length;i+=12){
+      const x=(r[i]+256)*scale,z=(r[i+2]+200)*scale;
+      const radius=Math.max(1.55,r[i+4]*scale*.174);
+      stamp(x,z,radius,.77);
+      const u=x-.095*r[i+5]*scale*sun[0]/sun[1],v=z-.095*r[i+5]*scale*sun[2]/sun[1];
+      const gradient=cast.createRadialGradient(u,v,0,u,v,radius);
+      gradient.addColorStop(0,'rgba(0,0,0,.96)');
+      gradient.addColorStop(.55,'rgba(0,0,0,.84)');
+      gradient.addColorStop(1,'rgba(0,0,0,0)');
+      cast.fillStyle=gradient;cast.fillRect(u-radius,v-radius,2*radius,2*radius);
+    }
+    positions[g.index+5]=9;
   }
   const direct=cast.getImageData(0,0,size,size).data;
   const occlusion=contact.getImageData(0,0,size,size).data;
@@ -144,29 +208,10 @@ async function canopySheet(){
   return sheet;
 }
 
-async function prepareLandscapeCards(){
- const programCard=program(vegetationCardVS,vegetationCardFS);
- const image=await canopySheet();
- gl.activeTexture(gl.TEXTURE14);
- const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
- gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
- gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.generateMipmap(gl.TEXTURE_2D);
+function landscapePlacements(){
  const positions=[];seed=7456;
  function place(x,z,w,h,type){
-   if(isWater(x,z)||bridgePlantExclusion(x,z))return;
-   if(x<-78&&x>-158&&type===2){
-     for(let k=1;k<lakeRoad.length;k++){
-       const a=planPoint(lakeRoad[k-1]),d=sub(planPoint(lakeRoad[k]),a);
-       const t=clamp(((x-a[0])*d[0]+(z-a[1])*d[1])/(d[0]*d[0]+d[1]*d[1]),0,1);
-       if(Math.hypot(x-a[0]-t*d[0],z-a[1]-t*d[1])<4.3)return;
-     }
-   }
+   if(!clearPlantSite(x,z,type===2?Math.max(.65,w*.48):.48))return;
    const tint=.61+.49*rand();
    const variant=Math.abs(Math.sin(x*7.27+z*3.63)*2347.19)%1;
     if(type!==2){
@@ -197,21 +242,79 @@ async function prepareLandscapeCards(){
     if(pathClear(x,z))place(x,z,3.0+rand()*2.2,1.2+rand()*.80,2);
  }
  addMappedVegetation(place);
-  bakeParkShade(image,positions);
+ return positions;
+}
+
+async function prepareLandscapeCards(){
+ const programCard=program(vegetationCardVS,vegetationCardFS);
+ const image=await canopySheet();
+ gl.activeTexture(gl.TEXTURE14);
+ const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
+ gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ const positions=landscapePlacements();
+ if(canopyTransmission){
+   for(let i=0;i<positions.length;i+=8)positions[i+6]*=canopyTransmission[i/8]/255;
+ }
+ const [shrubs,willows]=await Promise.all([prepareShrubs(positions),prepareWillows(positions)]);
+ bakeParkShade(image,positions,shrubs);
  const vao=gl.createVertexArray(),buffer=gl.createBuffer();gl.bindVertexArray(vao);
- gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(positions),gl.STATIC_DRAW);
+ const source=new Float32Array(positions);
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,source,gl.DYNAMIC_DRAW);
  for(let i=0;i<2;i++){
    gl.enableVertexAttribArray(4+i);gl.vertexAttribPointer(4+i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(4+i,1);
  }
- return {programCard,texture,vao,count:positions.length/8};
+ const count=source.length/8;
+ return {programCard,texture,vao,shrubs,willows,count,buffer,source,sorted:new Float32Array(source.length),
+    distances:new Float32Array(count),order:Uint32Array.from({length:count},(_,i)=>i),origin:null};
+}
+// These vertical billboards rotate around their root on the ground. Radial
+// ordering survives camera turns. Reuse it for nearby poses and the mirror.
+function orderLandscapeCards(cards,eye){
+ const {origin,distances,order,source,sorted,buffer}=cards;
+ if(origin&&(origin[0]-eye[0])**2+(origin[2]-eye[2])**2<9)return;
+ for(let i=0;i<order.length;i++){
+   const x=source[i*8]-eye[0],z=source[i*8+2]-eye[2];
+   distances[i]=x*x+z*z;
+ }
+ order.sort((a,b)=>distances[b]-distances[a]);
+ for(let i=0;i<order.length;i++){
+   const from=order[i]*8;
+   for(let j=0;j<8;j++)sorted[8*i+j]=source[from+j];
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+ gl.bufferSubData(gl.ARRAY_BUFFER,0,sorted);
+ cards.origin=eye.slice();
 }
 function drawLandscapeCards(vp,e,mirror){
  if(!landscapeCards||e[1]>225)return;
  const {programCard,texture,vao,count}=landscapeCards;
- gl.useProgram(programCard);m4(programCard,'vp',vp);v3(programCard,'eye',e);
+ const reach=mirror?Math.max(5.,shrubRange*.51):shrubRange;
+ // Follow the smoothed vegetation budget, so a tier switch never pops
+ // an entire row of trees into view. Cache reuse already tracks shrubRange.
+ const quality=clamp((shrubRange-11)/18,0,1);
+ const willowReach=landscapeCards.willows?(mirror?20+22*quality:26+23*quality):0;
+ gl.useProgram(programCard);f1(programCard,'willowReach',willowReach);f1(programCard,'reach',reach);m4(programCard,'vp',vp);v3(programCard,'eye',e);
+ v3(programCard,'sun',photographicSun());
+ f1(programCard,'level',waterLevel+tideOffset);
  i1(programCard,'atlas',14);i1(programCard,'mirror',Number(mirror));
  i1(programCard,'directionalLight',Number(useDirectionalSky()));
  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,texture);
+ if(!mirror){
+   orderLandscapeCards(landscapeCards,e);
+   gl.enable(gl.BLEND);
+   gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ZERO);
+ }
  gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,count);
+ if(!mirror)gl.disable(gl.BLEND);
+ drawShrubs(landscapeCards.shrubs,vp,e,mirror,reach);
+ if(willowReach)drawWillows(landscapeCards.willows,vp,e,mirror,willowReach);
+ gl.bindTexture(gl.TEXTURE_2D,texture);
 }
 

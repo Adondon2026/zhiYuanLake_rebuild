@@ -4,13 +4,14 @@ let start=0,mapTiles=0,heading=0,angle=0,fov=defaultFov,eye=[0,1.58,0],flying=fa
 let feet=[0,0,0],previousFeet=feet.slice(),vy=0,grounded=false,velocity=[0,0],runMode=false,sprinting=false;
 let jumpRequested=false,lastSpace=-Infinity,lastW=-Infinity,tapSprint=false,physicsRemainder=0;
 let stride=0,bobAmount=0,eyeHeight=1.58,landingDip=0,screen=null,hudHidden=false,shotRequested=false;
-const settings={sensitivity:1,fov:70,bob:true,flightSpeed:10,quality:.85};
+const settings={sensitivity:1,fov:70,bob:true,flightSpeed:10,quality:1};
 try{const saved=JSON.parse(localStorage.getItem('zhiyuan-roam-v1')||'{}');
  for(const [k,min,max] of [['sensitivity',.25,2.5],['fov',50,90],['flightSpeed',3,35],['quality',.65,1]])if(Number.isFinite(saved[k]))settings[k]=Math.max(min,Math.min(max,saved[k]));
  if(typeof saved.bob==='boolean')settings.bob=saved.bob;
 }catch{}
 function cameraDirection(pitch=angle){const cp=Math.cos(pitch);return [-Math.sin(heading)*cp,Math.sin(pitch),-Math.cos(heading)*cp];}
-function resetMotion(){keys.clear();velocity=[0,0];vy=0;sprinting=false;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
+let inspectZoom=1,inspectHeld=false;
+function resetMotion(){inspectHeld=false;inspectZoom=1;keys.clear();velocity=[0,0];vy=0;sprinting=false;tapSprint=false;jumpRequested=false;physicsRemainder=0;lastSpace=lastW=-Infinity;}
 function requestLock(){
  if(document.pointerLockElement===cv)return;
  const fail=()=>{$('notice').textContent='点击场景重新捕获鼠标';};
@@ -130,7 +131,9 @@ function cameraFrame(dt){
  const view=cameraDirection(clamp(angle+Math.sin(stride*2)*.0025*bob,-1.54,1.54));
  const up0=cross(right0,view),roll=Math.sin(stride)*.006*bob;
  const right=add(mul(right0,Math.cos(roll)),mul(up0,Math.sin(roll))),up=cross(right,view);
- const targetFov=(settings.fov+(sprinting&&!flying?5:0))*Math.PI/180;
+ const zoom=inspectHeld?Math.max(2.2,inspectZoom):inspectZoom;
+ const baseFov=(settings.fov+(sprinting&&!flying&&zoom===1?5:0))*Math.PI/180;
+ const targetFov=2*Math.atan(Math.tan(baseFov*.5)/zoom);
  fov+=(targetFov-fov)*(1-Math.exp(-dt*10));if(Math.abs(fov-targetFov)<1e-6)fov=targetFov;
  const state=flying?'飞行':runMode||sprinting?'奔跑':'';
  if($('state').textContent!==state)$('state').textContent=state;
@@ -145,7 +148,7 @@ document.addEventListener('pointerlockerror',()=>{$('notice').textContent='鼠�
 document.addEventListener('mousemove',e=>{
  if(document.pointerLockElement!==cv||screen)return;
  markRoamInput(e.timeStamp);
- const gain=.0022*settings.sensitivity;heading-=e.movementX*gain;angle=clamp(angle-e.movementY*gain,-1.54,1.54);
+ const gain=.0022*settings.sensitivity*Math.min(1,Math.tan(fov*.5)/Math.tan(settings.fov*Math.PI/360));heading-=e.movementX*gain;angle=clamp(angle-e.movementY*gain,-1.54,1.54);
 });
 window.addEventListener('keydown',e=>{
  if(document.body.dataset.renderer!=='ready')return;
@@ -173,7 +176,23 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyW')tapSp
 window.addEventListener('blur',()=>{resetMotion();});
 document.addEventListener('visibilitychange',resetMotion);
 cv.oncontextmenu=e=>e.preventDefault();
-cv.addEventListener('wheel',e=>{if(!flying||screen||document.pointerLockElement!==cv)return;e.preventDefault();settings.flightSpeed=clamp(settings.flightSpeed*Math.exp(-e.deltaY*.0015),3,35);$('flightSpeed').value=settings.flightSpeed;syncSettings();},{passive:false});
+cv.addEventListener('contextmenu',e=>{if(document.pointerLockElement===cv)e.preventDefault();});
+document.addEventListener('mousedown',e=>{
+ if(screen||document.pointerLockElement!==cv)return;
+ if(e.button===2)inspectHeld=true;
+ if(e.button===1)inspectZoom=1;
+ markRoamInput(e.timeStamp);
+});
+document.addEventListener('mouseup',e=>{if(e.button===2){inspectHeld=false;markRoamInput(e.timeStamp);}});
+cv.addEventListener('wheel',e=>{
+ if(screen||document.pointerLockElement!==cv)return;
+ e.preventDefault();markRoamInput(e.timeStamp);
+ if(!flying||e.altKey){
+   const dy=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?320:1);
+   inspectZoom=clamp(inspectZoom*Math.exp(-dy*.0018),1,4);
+   return;
+ }
+ settings.flightSpeed=clamp(settings.flightSpeed*Math.exp(-e.deltaY*.0015),3,35);$('flightSpeed').value=settings.flightSpeed;syncSettings();},{passive:false});
 function syncSettings(){
  for(const k of ['sensitivity','fov','flightSpeed','quality']){$(k+'Value').textContent=k==='quality'?Math.round(settings[k]*100)+'%':k==='fov'?Math.round(settings[k])+'°':settings[k].toFixed(1);}
  try{localStorage.setItem('zhiyuan-roam-v1',JSON.stringify(settings));}catch{}

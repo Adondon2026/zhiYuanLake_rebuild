@@ -69,7 +69,7 @@ function bakeLake(ambient=bakeAmbient()){
    const eye=[-1,0,-side*162],target=[-1,0,0];
    const vp=mm(ortho(-181,181,-.6,19,.2,330),look(eye,target));
    textures.push(bakeMap(1024,128,gl.LINEAR_MIPMAP_LINEAR,[0,0,0,0],()=>{
-     sceneUniforms(main,vp,eye,sun,[10000,0,10000],1,bakeState);drawShore(main);drawBridgeRails(main,eye,'reflection');
+     sceneUniforms(solidProgram,vp,eye,sun,[10000,0,10000],1,bakeState);drawShore(solidProgram);drawBridgeRails(solidProgram,eye,'reflection');
      sceneUniforms(vegetationProgram,vp,eye,sun,[10000,0,10000],1,bakeState);drawPlants(vegetationProgram,false);
    }));
  }

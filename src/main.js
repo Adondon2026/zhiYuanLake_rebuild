@@ -1,13 +1,16 @@
 async function init(){
  if(!gl)throw Error('需要支持 WebGL 2 的浏览器');
- main=program(vs,fs);prepareSolidPass();skyP=program(skyVS,skyFS);empty=gl.createVertexArray();
+ prepareSolidPass();skyP=program(skyVS,skyFS);empty=gl.createVertexArray();
  vegetationProgram=program(plantVS,fs.replace('300 es\n','300 es\n#define PLANT_SHADER\n'));
  depthProgram=program(vs,depthFS);plantDepthProgram=program(plantVS,depthFS);
- [farGround,shoreWorld,floatMesh,water]=makeLake();prepareRoundBalusters();placeVegetation();prepareCollisionWorld();
+ [farGround,shoreWorld,floatMesh,water]=makeLake();prepareShoreDetail();prepareRoundBalusters();placeVegetation();prepareCollisionWorld();
  await uploadMaterials();await uploadCampus();
  // Red Brick 03, Poly Haven, CC0. https://polyhaven.com/a/red_brick_03
   assetPack.scans.push(assetPack.scans[0],"assets/main/3156-1.webp");
   registerPhotoMaterials();
+  dockLayer=assetPack.scans.length;
+  assetPack.scans.push("assets/dock/tread.png", "assets/dock/relief.png");
+  await prepareLakeLight();
   scans=await uploadArray(8,assetPack.scans,512);await bakeGroundTransitions();plantAtlas=await uploadArray(9,assetPack.plants,512);hdrTexture=await uploadHDR();await uploadHDR(displaySkyFaces,11);specularProbe=await uploadSpecularProbe();
  gl.activeTexture(gl.TEXTURE12);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,await textureImage(assetPack.canopy));

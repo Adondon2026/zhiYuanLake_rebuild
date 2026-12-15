@@ -91,6 +91,8 @@ void main(){
       float motion=length((huv-uv)*outputSize);
       weight=mix(.92,.68,sampleConfidence)*(1.-.78*edge)*(1.-smoothstep(.03,.22,colorError))*(1.-.55*smoothstep(10.,80.,motion));
       weight*=1.-smoothstep(threshold*.5,threshold,depthError);
+      // At full resolution keep fine current-frame detail during turns.
+      if(sceneSize.x>=outputSize.x-.5)weight*=mix(.88,.42,smoothstep(.35,4.,motion));
      }
     }
    }
@@ -128,7 +130,7 @@ function releaseTemporal(){
  for(const t of temporalHistories)freeTemporalTarget(t);temporalHistories=[];
 }
 function prepareTemporalFrame(w,h,projection,e,view,up,near,now){
- const active=temporalEnabled()&&(responsiveActive(now)||renderScale<.999);
+ const active=!directMotion&&temporalEnabled()&&(responsiveActive(now)||renderScale<.999);
  if(!active){
   if(temporalWasActive){invalidateTemporal('idle transition');phase=0;previousPose=[];}
   temporalWasActive=false;return null;
@@ -150,6 +152,7 @@ function prepareTemporalFrame(w,h,projection,e,view,up,near,now){
   const vm=look(e,add(e,view),up),stableVP=mm(projection,vm);
   if(temporalPrevious&&(Math.hypot(...sub(e,temporalPrevious.eye))>4||dot(view,temporalPrevious.view)<.65||Math.abs(fov-temporalPrevious.fov)>.12))invalidateTemporal('camera discontinuity');
   const jitter=temporalJitter(temporalFrameNumber++,sw,sh);
+  if(sharpMotion){jitter[0]*=.58;jitter[1]*=.58;}
   projection[8]=jitter[0];projection[9]=jitter[1];
   const vp=mm(projection,vm);
   return {scene:temporalScene,width:sw,height:sh,w,h,stableVP,inv:inverseMatrix4(vp),jitter,near,eye:e.slice(),view:view.slice(),fov};
@@ -179,5 +182,80 @@ function resolveTemporal(frame){
 }
 function temporalStats(){
  return {requested:temporalRequested,enabled:temporalEnabled(),active:temporalWasActive,frames:temporalFrames,resets:temporalResets,lastReset:temporalResetReason,
-  historyValid:!!temporalPrevious,output:[cv.width,cv.height],internal:temporalScene?[temporalScene.width,temporalScene.height]:null};
+  historyValid:!!temporalPrevious,output:[cv.width,cv.height],internal:!temporalWasActive&&!(directMotion&&useMotionEdges&&!edgeFailed&&phase===0)?[cv.width,cv.height]:temporalScene?[temporalScene.width,temporalScene.height]:null};
+}
+
+// Native-pixel motion path. Reuse the scene attachment but skip jitter,
+// full-size history reads, depth reprojection, metadata writes and final blit.
+let edgeProgram=null,edgeFailed=false;
+const useMotionEdges=temporalOptions.get('edges')!=='0';
+// One bilinear fetch. Shift its weights towards the nearest source sample
+// with a monotonic cubic, retaining continuity as thin silhouettes move.
+const upscaleFS=`#version 300 es
+precision highp float;
+uniform highp sampler2D frame;
+uniform vec2 outputSize;
+out vec4 result;
+void main(){
+ vec2 sz=vec2(textureSize(frame,0)),uv=gl_FragCoord.xy/outputSize;
+ vec2 f=fract(uv*sz-.5);
+ vec2 delta=f*(1.-f)*(2.*f-1.);
+ result=vec4(texture(frame,uv+.85*delta/sz).rgb,1.);
+}`;
+let upscaleProgram=null;
+const edgeFS=`#version 300 es
+precision highp float;
+uniform highp sampler2D frame;
+uniform vec2 outputSize;
+out vec4 result;
+float lum(vec3 c){return dot(c,vec3(.25,.63,.12));}
+void main(){
+ vec2 px=1./vec2(textureSize(frame,0)),uv=gl_FragCoord.xy/outputSize;
+ vec3 c=texture(frame,uv).rgb;
+ float x=lum(c),a=lum(textureOffset(frame,uv,ivec2(-1,0)).rgb),
+ b=lum(textureOffset(frame,uv,ivec2(1,0)).rgb),
+ l=lum(textureOffset(frame,uv,ivec2(0,-1)).rgb),
+ r=lum(textureOffset(frame,uv,ivec2(0,1)).rgb);
+ float hi=max(max(a,b),max(l,r)),lo=min(min(a,b),min(l,r));
+ vec2 g=vec2(b-a,r-l);
+ float contrast=max(hi,x)-min(lo,x);
+ if(contrast<max(.048,.105*hi)||dot(g,g)<.002){result=vec4(c,1.);return;}
+ vec2 dir=normalize(vec2(g.y,-g.x));
+ vec2 offset=dir*px*.715;
+ vec3 along=.5*(texture(frame,uv-offset).rgb+texture(frame,uv+offset).rgb);
+ // Preserve one-pixel lines and high frequency surface grain.
+ float diagonal=2.*abs(dir.x*dir.y);
+ float amount=smoothstep(.052,.205,contrast)*(.12+.72*diagonal);
+ result=vec4(mix(c,along,amount),1.);
+}`;
+function motionPixelScale(w,h,budget){
+ if(budget>=.86||w*h<=1048576)return 1;
+ // Discrete steps prevent reallocations on normal frame-to-frame fluctuations.
+ const floor=Math.max(.72,Math.sqrt(1048576/(w*h)));
+ return Math.max(floor,budget<.61?.72:budget<.76?.83:.93);
+}
+function prepareEdges(w,h){
+ if(!directMotion||!useMotionEdges||edgeFailed)return null;
+ const scale=motionPixelScale(w,h,detailBudget);
+ w=Math.round(w*scale);h=Math.round(h*scale);
+ try{
+  if(w<cv.width||h<cv.height){
+   if(!upscaleProgram)upscaleProgram=program(skyVS,upscaleFS);
+  }else if(!edgeProgram)edgeProgram=program(skyVS,edgeFS);
+  if(!temporalScene||temporalScene.width!==w||temporalScene.height!==h){
+   freeTemporalTarget(temporalScene);temporalScene=null;
+   temporalScene=makeTemporalTarget(w,h);
+  }
+  return temporalScene;
+ }catch(err){edgeFailed=true;console.warn('Motion edge filtering unavailable',err);return null;}
+}
+function resolveEdges(target){
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ gl.disable(gl.DEPTH_TEST);
+ gl.viewport(0,0,cv.width,cv.height);
+ const resolve=target.width<cv.width||target.height<cv.height?upscaleProgram:edgeProgram;
+ gl.useProgram(resolve);gl.bindVertexArray(empty);
+ gl.uniform2f(u(resolve,'outputSize'),cv.width,cv.height);
+ gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,target.color);
+ i1(resolve,'frame',3);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);
 }

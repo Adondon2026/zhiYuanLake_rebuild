@@ -21,7 +21,11 @@ function makeLake(){
  }
  for(const o of lakeside){
    if(o.y>=.38)continue;
-   flat(shore,o.p,o.y,o.c,o.y===.24?4:12);
+   if(o===lakeside[0]){
+     buildPromenade(shore,o);
+     continue;
+   }
+   flat(shore,o.p,o.y===.24?.32:o.y,o.c,o.y===.24?4:12);
    // Explicit paving/planting polygon boundaries, not a random weather field.
    groundBoundary(o.p);
  }
@@ -39,5 +43,5 @@ function makeLake(){
     shore.face(far.slice().reverse(),'67714b',27,[0,1,0]);
  }
  buildWaterfront(shore,modules);buildPark(shore);makeCampus(shore);
- return [sat.finish(),shore.finish(true,true,false,true),modules.finish(true,true),wet.finish(false,false,true)];
+ return [sat.finish(),shore.finish(true,true,false,true),modules.finish(true,false),wet.finish(false,false,true)];
 }

@@ -77,18 +77,33 @@ async function prepareVegetation(){
         ...[0,1].map(lod=>Promise.all([0,1,2].map(part=>loadPlant(`tree${part}_${lod}`,treeBuffers[lod]))))]);
     [grassModel,...treeModels]=data;
 }
-function chooseTrees(eye,forward,aspect=1,halfFov=.52){
+// Conservative box for the union of both meshes and the 24-view card.
+// The crown centre is offset along the tree's rotated local +Z axis.
+function treeBounds(row){
+    const data=packedInstance(row);
+    if(!data.bounds){
+        const [x,y,z,s,c,r,h]=data.values;
+        const cx=x-.55*s*r,cz=z+.55*s*c,cy=y+2.2*s*h;
+        // Both billboard axes can project onto any one world coordinate.
+        const radius=3.46*s*Math.hypot(1,h);
+        data.bounds={lo:[cx-radius,cy-radius,cz-radius],hi:[cx+radius,cy+radius,cz+radius]};
+    }
+    return data.bounds;
+}
+function chooseTrees(eye,forward,vp,height=cv.height,halfFov=.52){
     const levels=[[],[]],distant=[];
     const ids=[];
-    const halfDiagonal=Math.atan(halfFov*Math.hypot(1,aspect));
-    const limit=Math.cos(halfDiagonal);
+    const planes=vp?clipPlanes(vp):null;
+    // A 128px tile contains about 84px of actual tree. Choose LOD using
+    // shaded pixels, never CSS size or the dimensions of the upscale target.
+    const cardLimit=directMotion?72:48;
     for(const [index,tree] of TREE_LOCATIONS.entries()){
+        if(planes&&!rangeVisible(treeBounds(tree),planes))continue;
         const relative=[tree[0]-eye[0],packedInstance(tree).y+tree[2]*2.0-eye[1],tree[1]-eye[2]];
         const distance=Math.hypot(...relative);
-        if(forward&&dot(relative,forward)<distance*limit-6.3)continue;
         if(distance>320)continue;
-        const projected=4.55*tree[2]*tree[4]*cv.height/(2*halfFov*Math.max(distance,.1));
-        if(forward&&treeCards&&lightingControls.restored&&distance>60&&projected<(distantTrees.has(index)?59:48)){
+        const projected=4.55*tree[2]*tree[4]*height/(2*halfFov*Math.max(distance,.1));
+        if(forward&&treeCards&&lightingControls.restored&&distance>60&&projected<(cardLimit+(distantTrees.has(index)?11:0))){
             distant.push(tree);distantTrees.add(index);ids.push(index+2000);continue;
         }
         distantTrees.delete(index);

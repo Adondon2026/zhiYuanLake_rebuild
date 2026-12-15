@@ -16,10 +16,8 @@ vec3 decodeNormal(vec2 f){
  if(n.z<0.)n.xy=(1.-abs(n.yx))*mix(vec2(-1.),vec2(1.),step(vec2(0.),n.xy));
  return normalize(n);
 }
-vec3 toneBaked(vec3 c){
- c=max(c,vec3(0.))*1.16;
- return pow(clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.),vec3(1./2.2));
-}
+${airGLSL}
+${filmGLSL}
 void main(){
  if(mirrorPass==1&&P.y<.102+tideOffset)discard;
  vec3 uv=vec3(bakeUV,bakeLayer),c=texture(bakedColor,uv).rgb;
@@ -31,13 +29,10 @@ void main(){
   if(M>=48.&&M<=51.)c+=vec3(.020,.023,.019)*s.a*pow(1.-max(0.,dot(n,v)),3.);
   else c+=vec3(.045)*s.a*pow(max(dot(n,normalize(sun+v)),0.),mix(95.,10.,s.b));
  }
+ vec4 air=airPath(P-eye,sun,P.y-.10-tideOffset,mirrorPass==1,true);
+ c=mix(c,air.rgb,air.a);
  if(mirrorPass==1)result=vec4(pow(clamp(c*.55,0.,1.),vec3(1./2.2)),1.);
- else{
-  float haze=1.-exp(-max(length(eye-P)-48.,0.)*.00090);
-  float glow=pow(max(dot(normalize(P-eye),sun),0.),8.);
-  c=mix(c,vec3(.28,.38,.48)+vec3(.14,.09,.025)*glow,haze*.88);
-  result=vec4(toneBaked(c),1.);
- }
+ else result=vec4(daylightFilm(c),1.);
 }`;
 function compiledMesh(data,stride){
  const vao=gl.createVertexArray(),buffer=gl.createBuffer(),count=data.length/stride;

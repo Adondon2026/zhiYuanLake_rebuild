@@ -6,6 +6,43 @@ const westDrive=[[355,415],[350,456],[357,507],[374,559],[398,602],[424,635],[45
 const eastDrive=[[764,738],[808,720],[853,696],[895,664],[938,620],[972,563],[992,511],[1001,461],[1001,397],[990,346],[969,295],[935,252],[904,224]];
 const lakeRoad=[[32,498],[189,458],[355,412],[486,369],[695,302],[915,238],[1161,164]];
 
+// Rendering, terrain edges and vegetation all use the very same survey lines.
+const roadTraces=[
+ [[[348.5,448],...westDrive.slice(1)],6.8],[eastDrive,6.8],[lakeRoad,6.6],
+ [[[263,202],[354,412]],6.2],
+ [[[904,224],[863,183],[815,151],[737,118],[641,105],[559,109],[489,128],[380,167],[263,202]],6.2]
+];
+const shoreWalk=[[938,589],[949,539],[947,482],[942,409],[910,360],[868,312]].map(planPoint);
+const roadSegments=roadTraces.flatMap(([trace,width])=>{
+ const p=trace.map(planPoint);
+ return p.slice(1).map((b,i)=>{
+   const a=p[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+   return {a,dx:dx/length,dz:dz/length,length,half:width*.5};
+ });
+});
+function roadClear(x,z,margin=.35){
+ for(const {a,dx,dz,length,half} of roadSegments){
+   const u=x-a[0],v=z-a[1],s=u*dx+v*dz;
+   if(s>=-.48-margin&&s<=length+.48+margin&&Math.abs(v*dx-u*dz)<half+1.66+margin)return false;
+ }
+ return true;
+}
+function clearPlantSite(x,z,margin=.35){
+ if(!roadClear(x,z,margin)||bridgePlantExclusion(x,z)||isWater(x,z))return false;
+ for(let i=1;i<shoreWalk.length;i++){
+   const a=shoreWalk[i-1],b=shoreWalk[i],dx=b[0]-a[0],dz=b[1]-a[1];
+   const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz),0,1);
+   if((x-a[0]-t*dx)**2+(z-a[1]-t*dz)**2<(1.15+margin)**2)return false;
+ }
+ if((inside(lakeside[0].p,x,z)||(northWalk&&inside(northWalk,x,z)))&&!inside(lakeside[1].p,x,z))return false;
+ if(inside(lakeside[2].p,x,z)&&!medianBeds.some(([a,b])=>(a-x)**2+(b-z)**2<1.05))return false;
+ if(bridgeDecks.some(({p})=>{
+   const {t,side}=bridgeCoordinates(p,x,z);
+   return side>=-.05&&side<=1.05&&t>=-bridgeApproach&&t<=1+bridgeApproach;
+ }))return false;
+ const [u,v]=dockLocal(x,z);
+ return u< -13-margin||u>22+margin||v>7+margin||v<apronBack(u)-margin;
+}
 const medianBeds=[],groundTransitionEdges=[];
 function groundEdge(a,b){groundTransitionEdges.push([a.slice(),b.slice()]);}
 function groundBoundary(p){for(let i=0;i<p.length;i++)groundEdge(p[i],p[(i+1)%p.length]);}
@@ -51,20 +88,19 @@ function buildPark(b){
         const outer=mul(n,side*(width*.5+1.66));
         groundEdge(add(start,outer),add(end,outer));
       }
-      strip(b,start,end,width,.26,'494947',44);
-      for(const side of [-1,1]){
-        const delta=mul(n,side*(width*.5-.24));
-        strip(b,add(start,delta),add(end,delta),.092,.278,'cec9ac',44);
+      // One asphalt surface, with metre coordinates for filtered paint.
+      // Retain the same triangle order used by the irradiance charts.
+      const half=width*.5,side=mul(n,half),length=Math.hypot(...sub(c,a));
+      const corners=[add(start,side),add(end,side),sub(end,side),sub(start,side)];
+      const uv=[[-.48,half],[length+.48,half],[length+.48,-half],[-.48,-half]];
+      for(const ids of triangulate(corners)){
+        const points=ids.map(j=>[corners[j][0],.26,corners[j][1]]);
+        b.texturedTriangle(...points,ids.map(j=>[...uv[j],-half]),44,[0,1,0]);
       }
-      const length=Math.hypot(...sub(c,a));
-      for(let d=.35;d<length-1.6;d+=5.2)
-        strip(b,add(a,mul(t,d)),add(a,mul(t,d+1.8)),.116,.278,'dedace',44);
     }
   }
-  road([[348.5,448],...westDrive.slice(1)],6.8);road(eastDrive,6.8);road(lakeRoad,6.6);
-  road([[263,202],[354,412]],6.2);
-  road([[904,224],[863,183],[815,151],[737,118],[641,105],[559,109],[489,128],[380,167],[263,202]],6.2);
-  const walk=[[938,589],[949,539],[947,482],[942,409],[910,360],[868,312]].map(planPoint);
+  for(const [trace,width] of roadTraces)road(trace,width);
+  const walk=shoreWalk;
   for(let i=1;i<walk.length;i++){
     const a=walk[i-1],b0=walk[i],d=norm(sub(b0,a)),n=[-d[1],d[0]];
     strip(b,a,b0,2.3,.12,'895245',44);
@@ -93,7 +129,7 @@ function buildPark(b){
   }
   for(const i of [2,4,6,8,10,12]){
     const a=lakeside[1].p[i],d=sub(lakeside[1].p[(i+1)%13],a);
-    strip(b,a,add(a,d),.19,.255,'88857c',44);
+    strip(b,a,add(a,d),.19,.327,'88857c',44);
   }
 }
 function addMappedVegetation(place){

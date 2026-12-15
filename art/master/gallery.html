@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>致远湖 · 北岸晨光</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111514;color:#edece5;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}body>div{max-width:1800px;margin:auto;padding:0 4vw 20px}header,nav,footer,section{display:flex;align-items:center;flex-wrap:wrap;gap:10px}header{padding:20px 0 15px}h1{font:500 clamp(21px,2vw,31px)/1.3 Georgia,"Songti SC",serif;margin:0 12px 0 0;letter-spacing:.07em}span,footer{color:#aaaFAB;font-size:13px;letter-spacing:.03em}a,button{color:#e7e9e6;background:transparent;font:inherit;border:0;padding:.44em .8em;cursor:pointer;border-radius:4px;text-decoration:none}button:hover,a:hover{background:#303733}button[aria-pressed=true],#go{background:#e7decb;color:#17201c}header a:first-of-type{margin-left:auto}nav{padding:0 0 12px;gap:3px}main{position:relative;overflow:hidden;border-radius:4px;width:min(100%,calc((100svh - 228px)*16/9));min-width:55%;margin:auto}img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}main b{position:absolute;bottom:15px;left:15px;background:#101513c9;font-weight:400;color:white;padding:5px 11px;border-radius:3px;font-size:13px}section{justify-content:center;padding-top:12px}footer{margin:8px auto 0;justify-content:center;text-align:center}footer a{text-decoration:underline}small{display:block;text-align:center;color:#969f98}small a{color:inherit;padding:0}button:disabled{display:none}@media(max-width:730px){main{width:100%}header span{display:none}header{padding-top:12px}button,a{font-size:13px}header a:first-of-type{margin-left:0}nav{justify-content:center}}
+</style><div>
+<header><h1>致远湖 · 北岸晨光</h1><span>上海交通大学　闵行校区</span><a href="Zhiyuan_Master.blend">Blender 母版 ↗</a><a id="go" href="Zhiyuan_RT.html">进入实时漫游 ↗</a></header>
+<nav aria-label="机位"></nav><main><img id="photo" alt=""><b></b></main>
+<section><button>Cycles 离线渲染</button><button>WebGL 实验版</button><button>WebGL 原版</button></section>
+<footer><span id="note"></span><a id="full" target="_blank">查看原尺寸</a></footer>
+<small>可用 ← → 切换机位　·　植被模型 <a href="https://vinish.dev/free-3d-models/trees">vinish.dev</a>（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>，调整比例、材质及枝叶）　·　天空 <a href="https://polyhaven.com/a/kloppenheim_06_puresky">Poly Haven</a></small></div>
+<script>
+const labels=['北岸望双桥','水面回望','浮台入口','西桥方向','浮筒近景','桥拱与石栏'],modes=[...document.querySelectorAll('section button')];let id=0,mode=0;
+const keys=labels.map((s,i)=>{let b=document.createElement('button');b.textContent='0'+(i+1)+'　'+s;document.querySelector('nav').append(b);b.onclick=()=>{id=i;mode=0;show()};return b});
+modes.forEach((b,i)=>b.onclick=()=>{mode=i;show()});
+function show(){
+ const compare=id===0||id===2,link=mode?((mode===1?'Zhiyuan_RT':'baseline')+(id===0?0:1)+'.png'):'Lake_'+(id+1)+'.png';
+ keys.forEach((b,i)=>b.setAttribute('aria-pressed',id===i));modes.forEach((b,i)=>{b.setAttribute('aria-pressed',mode===i);b.disabled=i>0&&!compare});
+ document.querySelector('b').textContent=labels[id]+'　/　'+modes[mode].textContent;
+ document.querySelector('img').src=link;document.querySelector('img').alt=labels[id];document.querySelector('#full').href=link;
+ document.querySelector('#note').textContent=mode?'日间 · 实时运动帧，内部 1382 × 778。两版按相同机位截取，水波时刻可能不同。':'晨光 · Blender Cycles　'+(id<2?'2304 × 1296':'1600 × 900')+(compare?'　可切换同机位的日间实时画面。':'');}
+document.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft')keys[(id+(e.key==='ArrowRight'?1:5))%6].click()};show()
+</script></html>

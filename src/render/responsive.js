@@ -8,38 +8,73 @@ const responsiveTarget=Math.max(30,Math.min(144,Number(responsiveOptions.get('fp
 const forcedScale=responsiveOptions.has('motionScale')?Math.max(.3,Math.min(1,Number(responsiveOptions.get('motionScale'))||1)):null;
 function createFrameBudget(target=60){
  const goal=1000/target;
- let scale=1,idleStart=null,windowStart=0,lastChange=0,intervals=[],blocked=0,ticks=0,good=0;
+ let scale=1,idleStart=null,windowStart=0,lastChange=0,intervals=[],ready=0,good=0;
+ let gap=0,misses=0,severe=0,lastRaise=-Infinity,retryAfter=0;
+ function clearWindow(now){
+   windowStart=now;intervals.length=0;ready=0;
+ }
  return {
-  reset(now){scale=1;idleStart=null;windowStart=now;lastChange=now;intervals=[];blocked=0;ticks=0;good=0;},
-  observe(now,elapsed,busy,active){
+  reset(now){
+    scale=1;idleStart=null;lastChange=now;gap=misses=severe=good=retryAfter=0;
+    lastRaise=-Infinity;clearWindow(now);
+  },
+  observe(now,elapsed,busy,active,queueClear=false){
    if(!windowStart)windowStart=now;
    if(!active){
-    // Preserve the learned motion budget across stops. Only the actual
-    // display resolution returns to full after sustained inactivity.
+    // Preserve the learned budget for the next gesture.
     if(idleStart===null)idleStart=now;
-    windowStart=now;intervals=[];blocked=0;ticks=0;good=0;
+    clearWindow(now);gap=misses=severe=good=0;
     return now-idleStart>=400?1:scale;
    }
-   idleStart=null;
-   ticks++;if(busy)blocked++;
-   if(elapsed>0&&elapsed<250)intervals.push(elapsed);
-   if(now-windowStart<600||ticks<8)return scale;
-   const values=intervals.slice().sort((a,b)=>a-b);
-   const mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:Infinity;
-   const p90=values.length?values[Math.ceil(values.length*.9)-1]:Infinity;
-   const overload=mean>goal*1.08||p90>goal*1.45||blocked/ticks>.12;
+   if(idleStart!==null){idleStart=null;clearWindow(now);return scale;}
+   // A skipped callback is already included in the next submitted interval.
+   // Counting skips separately would penalize 80 fps on a 165 Hz display.
+   if(elapsed>0)gap+=elapsed;
+   if(busy)return scale;
+   misses=gap>goal*1.52&&gap<250?misses+1:0;
+   severe=gap>goal*2.05&&gap<250?severe+1:0;
+   if(gap>0&&gap<250){
+    intervals.push(gap);
+    if(queueClear)ready++;
+   }
+   gap=0;
+   // A heavy view can take seconds to descend through six budget steps.
+   // Require six consecutive misses so an isolated shader compile or GC
+   // cannot switch the renderer. Jump to an existing tier, never below it.
+   if(scale>.6&&misses>=6){
+    if(now-lastRaise<1800)retryAfter=now+6000;
+    scale=(severe>=6||scale<=.75)?.6:.75;
+    lastChange=now;good=misses=severe=0;clearWindow(now);return scale;
+   }
+   if(now-windowStart<600||intervals.length<8)return scale;
+   const values=intervals.sort((a,b)=>a-b);
+   const mean=values.reduce((a,b)=>a+b,0)/values.length;
+   const p90=values[Math.ceil(values.length*.9)-1];
+   const overload=mean>goal*1.08||p90>goal*1.45;
+   // At refresh lock the callback cannot arrive any faster. Use the fences
+   // already polled for queue control, without waiting or issuing GPU queries.
+   const atRefresh=mean<=goal*1.025&&p90<=goal*1.08&&ready>=values.length*.93;
+   const headroom=mean<goal*.83&&p90<goal*1.12;
    if(overload&&now-lastChange>=600){
+    if(now-lastRaise<1800)retryAfter=now+6000;
     const next=Math.max(.45,Math.round((scale-.1)*100)/100);
-    if(next!==scale){scale=next;lastChange=now;}good=0;
-   }else if(mean<goal*.82&&p90<goal*1.08&&blocked===0){
+    if(next!==scale){scale=next;lastChange=now;}
+    good=0;
+   }else if(scale<1&&(headroom||atRefresh)&&now>=retryAfter){
     good++;
-    if(good>=3&&now-lastChange>1800){scale=Math.min(1,Math.round((scale+.05)*100)/100);lastChange=now;good=0;}
+    if(good>=3&&now-lastChange>=1800){
+     scale=Math.min(1,Math.round((scale+.1)*100)/100);
+     lastChange=lastRaise=now;good=0;
+    }
    }else good=0;
-   intervals=[];blocked=0;ticks=0;windowStart=now;return scale;
+   clearWindow(now);return scale;
   },
   get scale(){return scale;}
  };
 }
+// Keep main geometry at the selected resolution. Shed secondary work first.
+const sharpMotion=forcedScale===null&&responsiveOptions.get('motion')!=='legacy';
+let detailBudget=1,directMotion=false;
 const frameBudget=createFrameBudget(responsiveTarget);
 const gpuFrames=[];
 let queueAvailable=responsiveQueueEnabled,renderScale=1,mirrorScale=1,lastActivity=0,lastInputStamp=0;
@@ -78,15 +113,15 @@ function responsiveBegin(now){
  // Two unfinished submissions at most. Do not enqueue a third stale pose.
  const busy=queueAvailable&&gpuFrames.length>=2;
  const active=responsiveActive(now);
- // Use submission intervals rather than refresh callback intervals when a GPU
- // back-pressure event prevented a submission.
- const submittedGap=lastSubmitted?now-lastSubmitted:interval;
- const observed=busy?interval:submittedGap;
- const next=forcedScale!==null?(active?forcedScale:1):responsiveAdaptive?frameBudget.observe(now,observed,busy,active):1;
+ const next=forcedScale!==null?(active?forcedScale:1):responsiveAdaptive?
+   frameBudget.observe(now,interval,busy,active,queueAvailable&&gpuFrames.length===0):1;
  if(busy){skippedFrames++;return false;}
- renderScale=next;
- // Reflections remain current every submitted frame, at a matching pixel budget.
- mirrorScale=active?Math.max(.55,next):1;
+ detailBudget=next;
+ renderScale=sharpMotion?1:next;
+ // Hysteresis prevents switching history on and off at the budget boundary.
+ directMotion=sharpMotion&&active&&next<(directMotion?.95:.86);
+ // The cached planar pass has an independent resolution budget.
+ mirrorScale=active?(sharpMotion?(next<.68?.5:next<.9?.75:1):Math.max(.55,next)):1;
  return true;
 }
 function responsiveEnd(){
@@ -108,7 +143,7 @@ function metric(a){
 }
 function responsiveStats(){
  return {enabled:responsiveEnabled,adaptive:responsiveAdaptive,queue:queueAvailable,targetFPS:responsiveTarget,
-  renderScale,mirrorScale,learnedMotionScale:frameBudget.scale,forcedScale,canvas:[cv.width,cv.height],mirror:mirrorTarget?[mirrorTarget.width,mirrorTarget.height]:null,
+  renderScale,detailBudget,directMotion,mirrorScale,learnedMotionScale:frameBudget.scale,forcedScale,canvas:[cv.width,cv.height],mirror:mirrorTarget?[mirrorTarget.width,mirrorTarget.height]:null,
   submittedFrames,skippedFrames,completedFrames,pendingGPU:gpuFrames.length,
   callbackMs:metric(callbackIntervals),submittedMs:metric(submittedIntervals),
   fenceObservedMs:metric(fenceLatency),inputToSubmitMs:metric(inputSubmitAge),
@@ -117,5 +152,5 @@ function responsiveStats(){
 window.roamingStatus=()=>responsiveStats();
 document.addEventListener('visibilitychange',()=>{
  clearGPUFrames();lastCallback=lastSubmitted=0;lastInputStamp=0;lastActivity=0;
- frameBudget.reset(performance.now());renderScale=mirrorScale=1;
+ frameBudget.reset(performance.now());renderScale=mirrorScale=detailBudget=1;directMotion=false;
 });

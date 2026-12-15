@@ -1,18 +1,22 @@
 const dockOrigin=[-117,-19.05], dockAngle=-.106, dockCos=Math.cos(dockAngle), dockSin=Math.sin(dockAngle);
 function dockWorld(u,v){return [dockOrigin[0]+u*dockCos-v*dockSin,dockOrigin[1]+u*dockSin+v*dockCos];}
 function dockLocal(x,z){const dx=x-dockOrigin[0],dz=z-dockOrigin[1];return [dx*dockCos+dz*dockSin,-dx*dockSin+dz*dockCos];}
-const dockPitch=.50,dockTop=.54,waterLevel=.10;
+// Local elevations in metres. The road is 4 cm below the walking surface.
+const dockPavingHeight=.30,dockTop=dockPavingHeight,dockPitch=.50,waterLevel=.10;
+function apronBack(u){
+ // Intersect the cross-section with the south kerb of the campus road.
+ const a=planPoint(lakeRoad[2]),b=planPoint(lakeRoad[3]),axis=norm(sub(b,a));
+ const n=[-axis[1],axis[0]];
+ return (3.31-dot(sub(dockWorld(u,0),a),n))/dot([-dockSin,dockCos],n);
+}
 let tideOffset=0,refined=true;
 const deckRuns=[[-4,4,0,2.5],[-4,-1,2.5,6.5],[1,4,2.5,6.5]];
 function onFloat(u,v){return deckRuns.some(([a,b,c,d])=>u>=a&&u<=b&&v>=c&&v<=d);}
 function dockLip(u){return .0065*Math.max(0,Math.abs(u)-4)**2;}
-const dockPavingHeight=.27;
-const gangwayStart=-1.65,gangwayHalfWidth=1.17;
-function onGangway(u,v){return Math.abs(u)<=gangwayHalfWidth&&v>=gangwayStart&&v<=0;}
-// Unmeasured shorelines retain the original tiers and footprint.
+// Keep the first step one centimetre below the plaza to avoid coplanar faces.
 // Use running chainage so stone joints continue around bends.
 function stoneTier(mesh,at,lo,hi,inner,outer,tier,dist,len,sign){
-  const top=.30+.16*tier;
+  const top=.29+.16*tier;
   function ring(f){
     return [[outer,.005],[outer,top-.007],[outer-.007,top],
             [inner+.014,top],[inner+.004,top-.004],[inner,top-.014],[inner,.005]]
@@ -53,21 +57,43 @@ function quayProfile(u){
   const wall=lowerEdge(u),lift=riseAt(u),slope=(lowerEdge(u+.004)-lowerEdge(u-.004))/.008;
   // Intersect the parallel offset curve with the same transverse station.
   const nose=wall+survey.reach*lift*Math.hypot(1,slope);
-  const top=dockPavingHeight+(survey.capY-dockPavingHeight)*lift;
+  const top=dockPavingHeight;
   return {wall,lift,nose,top};
 }
 function bankEdge(u){return refined?quayProfile(u).nose:dockLip(u)+.01;}
 function behindQuay(u,v){return u>=-13&&u<=22&&v<bankEdge(u)+.115;}
-function bankSurface(u,v){
-  const {wall,top}=quayProfile(u);
-  return dockPavingHeight+(top-dockPavingHeight)*smooth01(1+(v-wall+.72)/5.6);
+// The plaza and promenade share a single plane and the same world-space
+// slab grid. Neither the old rectangular apron nor its ramp sits on top.
+let northWalk=null;
+function buildPromenade(shore,o){
+ const y=dockPavingHeight;
+ const back=u=>dockWorld(u,apronBack(u)),front=u=>dockWorld(u,lowerEdge(u)-.415);
+ const curb=(a,b)=>{
+   const point=(p,h)=>[p[0],h,p[1]];
+   shore.face([point(a,.005),point(a,y),point(b,y),point(b,.005)],'968e80',55);
+ };
+ // Coarse and fine wall sections meet the same stations every half metre.
+ for(let i=0;i<70;i++){
+   const a=-13+i*.5,b=a+.5;
+   flat(shore,[back(a),back(b),front(b),front(a)],y,o.c,12);
+ }
+ const a=planPoint(lakeRoad[3]),axis=norm(sub(planPoint(lakeRoad[4]),a));
+ const end=[o.p[1][0],a[1]+(3.31+(o.p[1][0]-a[0])*axis[1])/axis[0]];
+ const bend=add(a,mul([-axis[1],axis[0]],3.31));
+ const east=[back(22),bend,end,...o.p.slice(2,15),dockWorld(22,lowerEdge(22)),front(22)];
+ northWalk=east;
+ flat(shore,east,y,o.c,12);
+ curb(front(-13),back(-13));
+ curb(back(-13),back(22));curb(back(22),bend);curb(bend,end);
+ groundEdge(front(-13),back(-13));groundEdge(back(-13),back(22));
+ for(let i=1;i<east.length;i++)groundEdge(east[i-1],east[i]);
 }
 function drawShore(program,vp=null,extraPlanes=[],cullQuay=false){
    meshDrawVisible(program,shoreWorld,zero,vp,extraPlanes);
    if(cullQuay)meshDrawVisible(program,quayMeshes[Number(refined)],zero,vp,extraPlanes);
    else meshDraw(program,quayMeshes[Number(refined)],zero);
 }
-function buildMeasuredQuay(mesh){
+function buildMeasuredQuay(mesh,stride=1,steps=32){
   // Sections run from the back of the plaza, over the arris, down the cap,
   // under the soffit, and down the vertical wall to below minimum water.
   function ring(u){
@@ -76,18 +102,12 @@ function buildMeasuredQuay(mesh){
       const [x,z]=dockWorld(u,v);
       pts.push({pos:[x,h,z],uv:[u,v-wall,lift],m});
     };
-    pt(-8.2,.005,48);
-    pt(-8.2,dockPavingHeight,48);
-    for(let j=0;j<=14;j++){
-      const v=wall-6.32+.4*j;
-      pt(v,bankSurface(u,v),48);
-    }
     pt(wall-.415,top,49);
-    pt(wall-.408,top-.004,49);
-    pt(wall-.400,top+.002,49);
+    pt(wall-.408,top,49);
+    pt(wall-.400,top,49);
     const lipBase=top-(.125+(survey.faceDepth-.125)*lift);
-    pt(nose-.014,top+.002,49);
-    pt(nose-.005,top-.002,49);
+    pt(nose-.014,top,49);
+    pt(nose-.005,top,49);
     pt(nose,top-.012,49);
     pt(nose,lipBase+.008,49);
     pt(nose-.008*lift,lipBase,50);
@@ -100,7 +120,7 @@ function buildMeasuredQuay(mesh){
     mesh.texturedTriangle(a.pos,b.pos,c.pos,[a.uv,b.uv,c.uv],m);
   }
   let prev=ring(-13);
-  for(let i=1;i<=280;i++){
+  for(let i=stride;i<=280;i+=stride){
     const curr=ring(-13+i/8);
     for(let j=0;j<curr.length-1;j++){
       const m=prev[j].m;
@@ -108,17 +128,15 @@ function buildMeasuredQuay(mesh){
       tri(prev[j],curr[j+1],curr[j],m);
     }
     // Close the coping separately so its eastern end remains undercut.
-    if(i===1||i===280){
-      const end=i===1?prev:curr;
-      for(let j=1;j<end.length-8;j++){
-        const a=end[j],b=end[j+1];
-        if(b.uv[1]<=a.uv[1])continue;
-        const edge=[a.pos,b.pos,[b.pos[0],.005,b.pos[2]],[a.pos[0],.005,a.pos[2]]];
-        mesh.face(i===1?edge.reverse():edge,'8e8a82',55);
-      }
+    if(i===stride||i===280){
+      const end=i===stride?prev:curr;
+      const inset=end.slice(0,3).map(o=>o.pos);
+      const foot=q=>[q[0],.005,q[2]];
+      const seal=[...inset,foot(inset[2]),foot(inset[0])];
+      mesh.face(i===stride?seal.reverse():seal,'969186',55);
       const [a,b,c,d,e,f,g,h]=end.slice(-8).map(o=>o.pos);
       const bottom=[a[0],.005,a[2]];
-      const cap=pts=>mesh.face(i===1?pts.reverse():pts,'969186',55);
+      const cap=pts=>mesh.face(i===stride?pts.reverse():pts,'969186',55);
       cap([a,g,h,bottom]);
       cap([a,b,c,d,e,f,g]);
     }
@@ -129,7 +147,7 @@ function buildMeasuredQuay(mesh){
     if(Math.abs(u)<4.2)continue;
     const {wall,top}=quayProfile(u);
     const [x,z]=dockWorld(u,wall-.605);
-    const radius=.215,center=top+.252,steps=32;
+    const radius=.215,center=top+.252,rows=steps/2;
     mesh.cyl(x,top-.008,z,.190,.026,'727066',53,steps,.184);
     mesh.cyl(x,top+.018,z,.184,.043,'999488',53,steps,.182);
     mesh.cyl(x,top+.061,z,.182,.014,'aaa698',53,steps,.166);
@@ -137,23 +155,18 @@ function buildMeasuredQuay(mesh){
     const albedo=color('bdbbb3');
     const lat0=Math.asin((.084-.252)/radius);
     function ball(i,j){
-      const lon=2*Math.PI*i/steps,lat=lat0+(Math.PI/2-lat0)*j/16;
+      const lon=2*Math.PI*i/steps,lat=lat0+(Math.PI/2-lat0)*j/rows;
       const normal=[Math.cos(lon)*Math.cos(lat),Math.sin(lat),Math.sin(lon)*Math.cos(lat)];
       return {p:add([x,center,z],mul(normal,radius)),n:normal};
     }
     function patch(...verts){mesh.smoothTriangle(verts.map(o=>o.p),verts.map(o=>o.n),albedo,53);}
-    for(let i=0;i<steps;i++)for(let j=0;j<16;j++){
+    for(let i=0;i<steps;i++)for(let j=0;j<rows;j++){
       const a=ball(i,j),b=ball(i,j+1),c=ball(i+1,j+1),d=ball(i+1,j);
-      if(j<15)patch(a,b,c);
+      if(j<rows-1)patch(a,b,c);
       patch(a,c,d);
     }
   }
 }
 
 
-function shoreHeight(v,u){
- if(onFloat(u,v))return dockTop+tideOffset;
- if(onGangway(u,v))return dockPavingHeight+(dockTop+tideOffset-dockPavingHeight)*(v-gangwayStart)/(-gangwayStart);
- return refined?bankSurface(u,v):dockPavingHeight;
-}
 function firstView(mode){return mode==='walk'||mode==='boat';}

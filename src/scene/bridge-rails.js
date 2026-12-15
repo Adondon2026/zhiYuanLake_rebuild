@@ -1,9 +1,11 @@
 function prepareRoundBalusters(){
  // A single smooth lathe mesh is instanced only on the railing beside the camera.
- const profile=[[.119,.194],[.144,.191],[.188,.167],[.264,.140],[.338,.131],[.389,.148],
-   [.449,.191],[.497,.213],[.557,.198],[.621,.169],[.680,.126],[.723,.112],
-   [.756,.121],[.787,.154],[.808,.172]];
- const sides=14,row=sides+1,vertices=[],indices=[];
+ // Heights relative to the deck. Low bulb, narrow neck and two turned collars.
+ const profile=[[.111,.166],[.181,.166],[.19,.155],[.193,.129],[.207,.129],
+    [.223,.146],[.262,.185],[.291,.198],[.316,.198],[.349,.187],[.401,.154],
+    [.486,.126],[.584,.111],[.687,.107],[.702,.116],[.707,.142],[.718,.149],
+    [.728,.142],[.736,.124],[.75,.124],[.756,.164],[.82,.164]];
+ const sides=12,row=sides+1,vertices=[],indices=[];
  for(const [i,[height,diameter]] of profile.entries()){
    const before=profile[Math.max(0,i-1)],after=profile[Math.min(profile.length-1,i+1)];
    const tangent=.5*(after[1]-before[1])/(after[0]-before[0]);

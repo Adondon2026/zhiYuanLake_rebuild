@@ -2,9 +2,9 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..');
-const paths=["src/core/context.js","src/core/webgl-mesh.js","src/scene/survey-geometry.js","src/scene/quay.js","src/scene/waterfront.js","src/core/polygon.js","src/scene/lake-boundary.js","src/scene/bridge-rails.js","src/scene/park.js","src/scene/build-lake.js","src/scene/campus-data.js","src/scene/campus.js","src/scene/vegetation-layout.js","src/ui/collision.js","src/ui/camera.js","src/compiler/surface-layout.js"];
+const paths=["src/core/context.js","src/core/webgl-mesh.js","src/scene/survey-geometry.js","src/scene/quay.js","src/assets/dock-shell.js","src/scene/waterfront.js","src/core/polygon.js","src/scene/lake-boundary.js","src/scene/bridge-rails.js","src/scene/park.js","src/scene/build-lake.js","src/scene/campus-data.js","src/scene/campus.js","src/scene/vegetation-layout.js","src/ui/collision.js","src/ui/camera.js","src/compiler/surface-layout.js"];
 const code=paths.map(p=>{const s=fs.readFileSync(path.join(root,p),'utf8');return p==="src/core/context.js"?s.slice(s.indexOf("const add=")):s;}).join('\n');
-const mock=`const gl=new Proxy({},{get:(o,k)=>()=>({})}),cv={addEventListener(){},requestPointerLock(){}},nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',setAttribute(){}});return nodes.get(id)},document={pointerLockElement:cv,body:{dataset:{renderer:'ready'}},addEventListener(){},querySelectorAll(){return[]}},window={addEventListener(){}},localStorage={getItem(){return '{}'},setItem(){}},resetExposure=()=>{};`;
+const mock=`'use strict';const gl=new Proxy({},{get:(o,k)=>()=>({})}),cv={addEventListener(){},requestPointerLock(){}},nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',setAttribute(){}});return nodes.get(id)},document={pointerLockElement:cv,body:{dataset:{renderer:'ready'}},addEventListener(){},querySelectorAll(){return[]}},window={addEventListener(){}},localStorage={getItem(){return '{}'},setItem(){}},resetExposure=()=>{};`;
 const result=new Function(mock+code+`
 [farGround,shoreWorld,floatMesh,water]=makeLake();
 const meshes=[shoreWorld,quayMeshes[1]],p=planSurfaceAtlas(meshes),q=planSurfaceAtlas(meshes);

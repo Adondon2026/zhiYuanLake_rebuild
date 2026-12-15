@@ -7,7 +7,15 @@ layout(location=4) in vec4 instancePosition;
 layout(location=5) in vec4 instanceStyle;
 uniform mat4 vp;
 uniform float plantMaterial;
-uniform vec3 eye;
+uniform vec3 eye,sun,skyTint;
+uniform mediump int directionalLight,gi;
+uniform lowp sampler2D ambientMap;
+const vec2 lightingAtlasSize=vec2(1536.,768.);
+${airGLSL}
+${skyIrradianceGLSL}
+${skyVisibilityGLSL}
+out vec4 plantAir;
+out vec3 plantAmbient;
 out vec3 P,N,C,L;
 flat out float M;
 void main(){
@@ -28,6 +36,10 @@ void main(){
         vec3 crownNormal=normalize(vec3(position.x-.12,(position.y-2.9)*.60,position.z-.65));
         N=vec3(rot.x*crownNormal.x-rot.y*crownNormal.z,crownNormal.y,rot.y*crownNormal.x+rot.x*crownNormal.z);
     }
+    // Low-frequency terms interpolate across leaves. The fragment shader
+    // still resolves the cutout, direct visibility, normal and transmission.
+    plantAir=airPath(P-eye,sun,0.,false,directionalLight==1);
+    plantAmbient=skyIrradiance(normalize(N),plantMaterial>=19.?.27:0.)*skyVis(P);
 }`;
 
 const depthFS=`#version 300 es

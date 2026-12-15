@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>晨光与正午 · 致远湖影像对照</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101817;color:#efece4;margin:0;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(96%,max(960px,calc((100vh - 238px)*16/9)),1850px);margin:auto;padding:18px 0}
+header,nav,footer,.bar,.links{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer,.bar{justify-content:space-between}
+h1{font:normal clamp(21px,2vw,31px) Georgia,"Songti SC","SimSun",serif;letter-spacing:.06em;margin:0}
+h1 small{font:13px system-ui;color:#c5ba9e;letter-spacing:.12em;margin-left:12px}
+a{color:#e8d4ae;text-underline-offset:4px;text-decoration-thickness:1px}
+button,select,.enter{border:1px solid #41504a;border-radius:5px;padding:7px 11px;color:#e5e8df;font:inherit;background:#172320;cursor:pointer}
+button:hover,select:hover{border-color:#d5bc8c}
+button[aria-pressed=true],.enter{background:#e9d4af;color:#15201d;border-color:#e9d4af;text-decoration:none}
+.native{background:transparent;color:#e9d4af;border-color:#8c826e}figure{position:relative;aspect-ratio:16/9;overflow:hidden;margin:15px 0;background:#26302d;--pos:56%}
+img{position:absolute;inset:0;width:100%;height:100%}
+#left{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+figcaption{display:flex;justify-content:space-between;position:absolute;inset:12px 12px auto;pointer-events:none}
+figcaption span{background:#0d1516bf;padding:4px 10px;font-size:13px;border-radius:3px;color:white}
+i{position:absolute;top:0;bottom:0;width:2px;left:var(--pos);background:white;pointer-events:none;box-shadow:0 0 5px #0005}
+i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border:1px solid #fff9;background:#151e1acf;color:white;border-radius:50%;font:22px/37px system-ui;text-align:center;width:37px}
+input{cursor:ew-resize;opacity:0;position:absolute;margin:0;inset:0;width:100%;height:100%}
+figure:focus-within{outline:2px solid #ffdaa0;outline-offset:4px}
+footer{font-size:13px;color:#b8c3bd;border-top:1px solid #33423c;padding:11px 0;margin-top:14px}
+p{font-size:14px;color:#b8c3bd;margin:10px 0}
+.credit,.credit a{color:#91a09a;font-size:12px}
+@media(max-width:800px){main{width:94%}header{gap:12px}button,select{padding:6px 9px;font-size:13px}figcaption{inset:6px 6px auto}figcaption span{font-size:11px}i:after{width:26px;line-height:26px}}
+</style>
+<main>
+<header><h1>致远湖 <small>晨光与正午</small></h1><div class="links"><a class="enter" href="Zhiyuan_Dawn.html">晨光漫游 ↗</a><a class="enter noon" href="Zhiyuan_Dawn.html?time=noon">正午漫游 ↗</a><a class="enter native" href="Zhiyuan_Dawn.html?native=1" title="移动时保持画布分辨率，对显卡要求更高">原分辨率漫游 ↗</a></div></header>
+<figure><img id="right" alt=""><img id="left" alt=""><i></i>
+ <input id="split" type="range" min="0" max="100" value="56" aria-label="左图显示比例">
+ <figcaption><span id="labL"></span><span id="labR"></span></figcaption>
+</figure>
+<div class="bar">
+<nav aria-label="对照机位"></nav>
+<select id="mode" aria-label="对照内容">
+<option>晨光 / 正午</option>
+<option>晨光实时 / Cycles 母版</option>
+<option>晨光动态 / 正午动态</option>
+<option>晨光静止 / 晨光动态</option>
+<option>原分辨率移动 / 自适应移动</option>
+</select>
+</div>
+<p id="note"></p>
+<footer><div class="links"><a id="fullL" target="_blank">左图原尺寸 ↗</a>　<a id="fullR" target="_blank">右图原尺寸 ↗</a></div><span>拖动分割线对照 · 按 1–6 切换机位</span></footer>
+<div class="credit">环境光源 <a href="https://polyhaven.com/a/kloppenheim_06_puresky">Poly Haven · Kloppenheim 06 (Pure Sky)</a> / CC0　树木 <a href="https://vinish.dev/free-3d-models/trees">Vinish</a> / CC BY 4.0　<a href="../master/gallery.html">母版图集</a></div>
+</main>
+<script>
+const el=id=>document.getElementById(id),labels=['北岸','湖面','浮台入口','西桥','浮台近景','双桥'],tabs=labels.map((label,k)=>{
+ const b=document.createElement('button');b.textContent=(k+1)+' '+label;b.onclick=()=>{index=k;show()};document.querySelector('nav').append(b);return b
+});
+let index=0;
+function show(){
+ const mode=el('mode').selectedIndex-1;
+ if(mode>0&&index!==2)index=0;
+ tabs.forEach((b,i)=>{b.disabled=mode>0&&i!==0&&i!==2;b.style.display=b.disabled?'none':'';b.setAttribute('aria-pressed',String(index===i))});
+ const i=index+1,k=index===0?0:1,still=['WebGL · 晨光静止','Dawn_'+i+'.png'],motion=['WebGL · 晨光移动','AutoZhiyuan_Dawn'+k+'.png'];
+ const [l,r]=mode<0?[still,['WebGL · 正午静止','Noon_'+i+'.png']]:mode===3?[['WebGL · 原分辨率移动','NativeZhiyuan_Dawn'+k+'.png'],['WebGL · 自适应移动',motion[1]]]:mode===0?[still,['Cycles · 离线母版','../master/Lake_'+i+'.png']]:mode===1?[motion,['WebGL · 正午移动','AutoZhiyuan_Noon'+k+'.png']]:[still,motion];
+ for(const [tag,id,[name,src]] of [['L','left',l],['R','right',r]]){
+  el(id).src=src;el(id).alt=labels[index]+' · '+name;el('lab'+tag).textContent=name;el('full'+tag).href=src
+ }
+ el('note').textContent=mode<0?'同一机位下的实时晨光和正午，均为 1080p 静止累积画面。进入漫游后按 T 即可在原地切换时段。':mode===3?'相同视角下的移动帧。左图锁定 1920 × 1080，右图由系统调节内部分辨率。两边都允许降低倒影和植被开销。':mode===0?'同机位、同焦距。左图为实时场景停稳后累积 8 帧的 1080p 画面，右图为 Blender 离线路径追踪。植被和水波细节有差异。':'移动测试使用默认自适应画质，输出为 1080p。移动帧取自持续摇移测试，水波时刻不同。仅北岸和浮台入口设有移动测试。';
+}
+el('split').oninput=e=>document.querySelector('figure').style.setProperty('--pos',e.target.value+'%');
+el('mode').onchange=show;
+document.onkeydown=e=>{if(/^[1-6]$/.test(e.key))tabs[Number(e.key)-1].click()};
+show();
+</script>
+</html>

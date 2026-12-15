@@ -1,0 +1,18 @@
+<style>
+#capture{top:auto;bottom:max(50px,7vh);transform:translateX(-50%);padding:10px 20px;border-radius:8px;border-color:#ffffff55;background:#12201ddb}
+#period-switch,.period-row{display:flex;align-items:center;gap:4px}
+#period-switch{pointer-events:auto;position:absolute;left:16px;top:16px;padding:4px;border:1px solid #ffffff42;border-radius:10px;background:#142020df;box-shadow:0 3px 14px #0002}
+[data-sun]{display:flex;align-items:center;gap:6px;padding:6px 11px;border:none;border-radius:6px;background:transparent;color:#f3f4ee;line-height:1.55}
+[data-sun][aria-pressed=true]{color:#1c2623;background:#f4dfb8;text-shadow:none}
+[data-sun=noon][aria-pressed=true]{background:#d8edff}
+[data-sun] svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.period-row{padding:4px 0}.period-row button:first-child{margin-left:auto}
+#period-switch kbd,.period-row kbd{margin:0 6px;color:#f2f3efcc;font:12px/17px system-ui;border:1px solid #ffffff45;padding:0 5px;border-radius:4px}
+#period-message{position:absolute;top:68px;left:16px;padding:6px 12px;color:#fff;background:#17211ed9;border-radius:6px;font-size:13px}
+@media(max-width:530px){#period-switch{top:8px;left:8px}#period-switch kbd,#period-switch svg{display:none}#period-switch button{padding:5px 9px}}
+</style>
+<div id="period-switch" role="group" aria-label="光照时段">
+<button data-sun="dawn" title="切换到晨光"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M6 21h12M6 17a6 6 0 0 1 12 0M12 7V3M5.5 9.5l-2-2m15 2 2-2"/></svg>晨光</button>
+<button data-sun="noon" title="切换到正午"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>正午</button>
+<kbd title="按 T 切换时段">T</kbd>
+</div><div id="period-message" role="status" hidden></div>

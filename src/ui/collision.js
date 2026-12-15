@@ -1,5 +1,5 @@
 // Static geometry-derived collision index. Coordinates are metres; y is up.
-const collisionCells=new Map(),collisionCellSize=6,collisionRadius=.25,stepHeight=.32;
+const collisionCells=new Map(),collisionCellSize=3,collisionRadius=.25,stepHeight=.32;
 const floorMaterials=new Set([4,11,12,25,26,27,30,31,34,39,42,44,45,47,48,49,52,54,55]);
 const nonSolidMaterials=new Set([8,9,21,23,24,38,46,53]);
 function cellKey(x,z){return Math.floor(x/collisionCellSize)+','+Math.floor(z/collisionCellSize);}
@@ -50,8 +50,9 @@ function groundAt(x,z,maxY=Infinity){
  if(Math.abs(x)>774||Math.abs(z)>379)return null;
  const wet=isWater(x,z),[u,v]=dockLocal(x,z);
  let best=!wet&&maxY>=-.02?-.02:null;
- // Continuous top through the tiny seams between modular caps.
- if(onFloat(u,v)&&dockTop<=maxY)best=dockTop;
+ // The analytic berth is both the collider and the floor. The individual
+ // shells sit below it and never need to enter the walking collision grid.
+ if(onFloat(u,v)&&dockTop+tideOffset<=maxY)best=dockTop+tideOffset;
  for(const t of collisionCells.get(cellKey(x,z))?.floors||[]){
   if(!t.walkable||t.lo>maxY)continue;
   const y=triangleHeight(t,x,z);

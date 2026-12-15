@@ -1,11 +1,11 @@
 """Bake optional 512px CC0 materials. Powered by Poly Haven (https://polyhaven.com/)."""
 from pathlib import Path
-import argparse, io, json, urllib.request
+import argparse, io, json, urllib.request, zipfile
 from PIL import Image, ImageOps, ImageStat
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"assets/materials"
 MANIFEST=ROOT/"src/assets/photo-materials.js"
-ROLES={"plastic":"anti_skid_tiles","concrete":"concrete_layers_02","granite":"granite_tile_02","grass":"grass_path_3","transition":"grassy_cobblestone"}
+ROLES={"plastic":"anti_skid_tiles","concrete":"concrete_layers_02","granite":"granite_tile_02","grass":"grass_ground","transition":"grassy_cobblestone","litter":"leaves_forest_ground"}
 def download(url):
     req=urllib.request.Request(url,headers={"User-Agent":"ZhiyuanLakeRebuild/1.0 (offline asset installer)"})
     with urllib.request.urlopen(req,timeout=90) as r: return r.read()
@@ -65,8 +65,21 @@ def resize(im,crop=None):
         out.paste(ImageOps.flip(ImageOps.mirror(im)),(256,256))
         return out
     return im.resize((512,512),Image.Resampling.LANCZOS)
-def pack(role,diff,nor=None,rough=None,crop=None):
+def lawn_color():
+    url="https://ambientcg.com/get?file=Grass004_1K-JPG.zip"
+    with zipfile.ZipFile(io.BytesIO(download(url))) as archive:
+        with archive.open("Grass004_1K-JPG_Color.jpg") as f:
+            return Image.open(f).convert("RGB")
+
+def pack(role,diff,nor=None,rough=None,crop=None,macro=None):
     rgb=resize(diff.convert("RGB"),crop)
+    if role=="grass":
+        # Preserve RGB precision in browser decoders that premultiply alpha.
+        # A=128 represents mean green at the larger, worn-ground scale.
+        g=resize((macro if macro is not None else diff).convert("RGB")).getchannel("G")
+        mean=ImageStat.Stat(g).mean[0]
+        rgb.putalpha(g.point(lambda x:max(64,min(235,round(128+1.7*(x-mean))))))
+        return rgb
     if role!="plastic": return rgb.convert("RGBA")
     lum=ImageOps.grayscale(rgb); mean=ImageStat.Stat(lum).mean[0]
     lum=lum.point(lambda x:max(0,min(255,round(128+(x-mean)*.85))))
@@ -110,7 +123,13 @@ def main():
                 crop=(.375,.375,.625,.625) if role=="granite" else None
                 source={"source":"https://polyhaven.com/a/"+asset,"license":"CC0","crop":crop}
                 if role=="plastic":source["note"]="Anti-skid rubber surrogate, not actual HDPE pontoon."
-            result=pack(role,diff,nor,rough,crop)
+            macro=None
+            if role=="grass" and not (folder and folder.is_dir()):
+                macro,diff=diff,lawn_color()
+                source["macro"]=source["source"]
+                source["source"]="https://ambientcg.com/view?id=Grass004"
+                source["channels"]="RGB short lawn, A centred Grass Ground green channel"
+            result=pack(role,diff,nor,rough,crop,macro)
             target=OUT/(role+".png");temp=OUT/(role+".tmp.png")
             result.save(temp,optimize=True);temp.replace(target)
             manifest[role]=target.relative_to(ROOT).as_posix();sources[role]=source

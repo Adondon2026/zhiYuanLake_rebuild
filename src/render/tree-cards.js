@@ -2,8 +2,12 @@ const treeCardVS=`#version 300 es
 precision highp float;
 layout(location=4) in vec4 instancePosition;
 layout(location=5) in vec4 instanceStyle;
-uniform mat4 vp;uniform vec3 eye,view,right,up;
-out vec2 uv;flat out vec3 frame;flat out float tint,range;
+uniform mat4 vp;uniform vec3 eye,view,right,up,sun;
+out vec2 uv;flat out vec3 frame;flat out float tint;
+flat out vec4 air;
+uniform mediump int mirror,directionalLight;uniform float level;
+${airGLSL}
+
 const vec2 corners[6]=vec2[6](vec2(-1,-1),vec2(1,-1),vec2(1,1),vec2(-1,-1),vec2(1,1),vec2(-1,1));
 void main(){
  vec2 c=corners[gl_VertexID];uv=c*.5+.5;
@@ -14,13 +18,16 @@ void main(){
  float column=fract(a/6.283185307)*8.;
  float el=asin(clamp(dir.y,-1.,1.));
  float row=clamp((el-.14)/.48,0.,2.);
- frame=vec3(column,row,instanceStyle.z);tint=instanceStyle.w;range=distance(eye,center);
+ frame=vec3(column,row,instanceStyle.z);tint=instanceStyle.w;
+ air=airPath(center-eye,sun,center.y-level,mirror==1,directionalLight==1);
  vec3 pos=center+(c.x*right+c.y*up*instanceStyle.z)*s*3.45;
  gl_Position=vp*vec4(pos,1.);
 }`;
 const treeCardFS=`#version 300 es
 precision highp float;
-in vec2 uv;flat in vec3 frame;flat in float tint,range;
+${filmGLSL}
+flat in vec4 air;
+in vec2 uv;flat in vec3 frame;flat in float tint;
 uniform sampler2D atlas;uniform int directionalLight,mirror;
 out vec4 color;
 vec4 tile(float x,float y){
@@ -32,13 +39,9 @@ void main(){
  vec4 k=mix(mix(tile(a,b),tile(a+1.,b),fx),mix(tile(a,z),tile(a+1.,z),fx),fy);
  if(k.a<.27)discard;
  vec3 col=pow(clamp(k.rgb/max(.45,k.a),0.,1.),vec3(2.2))*(tint/.55);
- vec3 haze=directionalLight==1?vec3(.28,.38,.48):vec3(.36,.40,.40);
- float density=directionalLight==1?.00090:.00148;
- col=mix(col,haze,.88*(1.-exp(-max(range-48.,0.)*density)));
+ col=mix(col,air.rgb,air.a);
  if(mirror==1){color=vec4(pow(clamp(col*.55,0.,1.),vec3(1./2.2)),1.);return;}
- col*=1.16;
- col=(col*(2.51*col+.03))/(col*(2.43*col+.59)+.14);
- color=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.);
+ color=vec4(daylightFilm(col),1.);
 }`;
 function prepareTreeCards(){
  const p=program(treeCardVS,treeCardFS),vao=gl.createVertexArray(),buffer=gl.createBuffer();
@@ -74,6 +77,7 @@ function drawTreeCards(vp,e,view,right,mirror=false,proxyAll=false){
  const count=proxyAll?tree.mirrorCount:tree.count,vao=proxyAll?tree.mirrorVAO:tree.vao;
  if(!count)return;
  gl.useProgram(p);m4(p,'vp',vp);v3(p,'eye',e);v3(p,'view',view);v3(p,'right',right);v3(p,'up',cross(right,view));
+ v3(p,'sun',photographicSun());f1(p,'level',waterLevel+tideOffset);
  i1(p,'atlas',14);i1(p,'mirror',Number(mirror));i1(p,'directionalLight',Number(useDirectionalSky()));
  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,io);
  gl.bindVertexArray(vao);gl.drawArraysInstanced(gl.TRIANGLES,0,6,count);
