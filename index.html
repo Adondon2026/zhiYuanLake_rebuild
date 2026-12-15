@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>致远湖 · 漫游</title><link rel="stylesheet" href="src/ui/style.css"></head>
+<body>
+<canvas id="c" aria-label="致远湖实时三维场景"></canvas>
+<div id="startup" role="status">正在加载致远湖…</div>
+<div id="hud">
+ <div id="crosshair" aria-hidden="true"></div>
+ <button id="mini" title="J / M 地图"><canvas id="miniMap" aria-label="小地图"></canvas><span>J · 地图</span></button>
+ <div id="state"></div>
+</div>
+<button id="capture" hidden>点击开始漫游</button><div id="notice" role="status"></div>
+<section id="pause" class="overlay" hidden><div class="menu"><h1>游戏菜单</h1><button data-resume>返回漫游</button><button id="pauseSettings">设置…</button><button id="pauseMap">地图…</button><button id="respawn">返回码头</button><small>WASD 移动 · 鼠标环顾 · E 设置 · J 地图</small></div></section>
+<section id="settings" class="overlay" hidden><div class="menu settings"><h1>设置</h1>
+ <label>鼠标灵敏度 <output id="sensitivityValue"></output><input id="sensitivity" type="range" min=".25" max="2.5" step=".05"></label>
+ <label>视野范围 <output id="fovValue"></output><input id="fov" type="range" min="50" max="90" step="1"></label>
+ <label>飞行速度 <output id="flightSpeedValue"></output><input id="flightSpeed" type="range" min="3" max="35" step=".5"></label>
+ <label>画面质量 <output id="qualityValue"></output><input id="quality" type="range" min=".65" max="1" step=".05"></label>
+ <label class="check">视角摇晃 <input id="bob" type="checkbox"></label>
+ <details><summary>模型来源</summary><p><a href="https://vinish.dev/free-3d-models/trees" target="_blank" rel="noopener">Weeping Willow · vinish.dev</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>。已简化网格、重新打包并烘焙树冠透光。</p></details>
+ <details><summary>操作说明</summary><p>WASD 移动，Shift 切换走路/奔跑，双击 W 临时奔跑，Space 跳跃。双击 Space 切换飞行；飞行时 Space / Shift 升降、滚轮调速。步行滚轮变焦，飞行时按 Alt 加滚轮变焦。按住右键临时放大，中键复位。E 设置，J / M 地图，Esc 暂停，F1 隐藏 HUD，F2 截图。浏览器保留的快捷键可用双击 W 等方式替代。</p></details>
+ <button data-resume>完成</button>
+</div></section>
+<section id="map" class="overlay map" hidden><div class="mapbar"><strong>致远湖</strong><span id="mapLocation"></span><button id="centerMap">当前位置</button><button id="teleport" disabled>传送</button><button data-resume>返回</button></div><canvas id="worldMap"></canvas></section>
+<small id="status" hidden></small>
+<footer id="credit">岸线 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · 影像 Esri World Imagery · <a href="https://map.sjtu.edu.cn/">交大地图</a> · 材质 <a href="https://ambientcg.com/view?id=Plastic001">ambientCG</a> / <a href="https://polyhaven.com/">Poly Haven</a> · <a href="https://news.sjtu.edu.cn/hlxy/20180406/68587.html">岸景参考</a></footer>
+<script src="dist/scene.js"></script></body></html>

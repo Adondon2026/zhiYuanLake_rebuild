@@ -1,0 +1,40 @@
+{
+  "plastic": {
+    "source": "https://polyhaven.com/a/anti_skid_tiles",
+    "license": "CC0",
+    "crop": null,
+    "note": "Anti-skid rubber surrogate, not actual HDPE pontoon."
+  },
+  "concrete": {
+    "source": "https://polyhaven.com/a/concrete_layers_02",
+    "license": "CC0",
+    "crop": null
+  },
+  "granite": {
+    "source": "https://polyhaven.com/a/granite_tile_02",
+    "license": "CC0",
+    "crop": [
+      0.375,
+      0.375,
+      0.625,
+      0.625
+    ]
+  },
+  "grass": {
+    "source": "https://ambientcg.com/view?id=Grass004",
+    "license": "CC0",
+    "crop": null,
+    "macro": "https://polyhaven.com/a/grass_ground",
+    "channels": "RGB short lawn, A centred Grass Ground green channel"
+  },
+  "transition": {
+    "source": "https://polyhaven.com/a/grassy_cobblestone",
+    "license": "CC0",
+    "crop": null
+  },
+  "litter": {
+    "source": "https://polyhaven.com/a/leaves_forest_ground",
+    "license": "CC0",
+    "crop": null
+  }
+}
