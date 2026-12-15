@@ -1,26 +1,86 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>致远湖 · 漫游</title><link rel="stylesheet" href="src/ui/style.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>致远湖 · 晨光与正午 | WebGL 2</title><style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#334951;color:#fff;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+#c{display:block;width:100vw;height:100dvh;touch-action:none;cursor:crosshair}
+button,input,summary{font:inherit}
+button{color:#f7f7f7;background:#343835;border:1px solid #969d96;border-radius:2px;padding:10px 16px;cursor:pointer;text-shadow:0 1px 2px #000}
+button:hover{background:#505951;border-color:#ddd}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid white;outline-offset:2px}
+#hud{position:fixed;inset:0;pointer-events:none}
+#crosshair{position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);mix-blend-mode:difference}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:white}
+#crosshair:before{width:15px;height:1px;top:7px;left:0}
+#crosshair:after{width:1px;height:15px;top:0;left:7px}
+#mini{position:absolute;right:14px;top:14px;width:154px;padding:3px;background:#1c231fe8;border:1px solid #d2d9d1;pointer-events:auto}
+#miniMap{width:146px;height:146px;display:block}
+#mini span{font-size:11px;display:block;line-height:19px}
+#state{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);font-size:12px;text-shadow:0 1px 4px #000}
+#capture{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#202923d9;padding:14px 24px}
+#notice{position:fixed;left:50%;top:calc(50% + 40px);transform:translateX(-50%);text-shadow:0 1px 4px #000}
+.overlay{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:4;overflow:auto}
+.menu{display:flex;flex-direction:column;gap:9px;width:min(340px,92vw);padding:24px}
+.menu h1{margin:0 0 16px;text-align:center;font-size:23px;font-weight:600;text-shadow:0 2px 2px #000}
+.menu small{color:#d5d8d2;text-align:center;font-size:11px}
+.menu.settings{width:min(460px,95vw);max-height:100dvh;overflow:auto}
+.settings label{display:grid;grid-template-columns:1fr auto;gap:5px 12px;background:#282c29e8;border:1px solid #8b928a;padding:9px 12px}
+.settings input[type=range]{grid-column:1/-1;width:100%;accent-color:#d6ddd3}
+.settings .check{display:flex;justify-content:space-between;align-items:center}
+.settings details{background:#282c29e8;padding:9px 12px;font-size:12px}
+.settings details p{margin:6px 0;line-height:1.8}
+.map{display:flex;flex-direction:column;background:#202721;gap:0}
+.mapbar{width:100%;display:flex;align-items:center;gap:8px;padding:10px;background:#252d27}
+.mapbar span{flex:1;font-size:12px;color:#d3d9d3}
+.mapbar button{padding:6px 10px}
+#worldMap{display:block;flex:1;width:100%;min-height:0;touch-action:none;cursor:crosshair}
+#credit{position:fixed;right:8px;bottom:5px;font-size:10px;color:#fff;background:#202923aa;padding:2px 5px;border-radius:2px;max-width:95vw;text-align:right;z-index:5}
+a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
+#startup{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#182421e8;padding:12px 18px;border-radius:5px;max-width:92vw;z-index:8;white-space:pre-wrap}
+body[data-renderer=ready] #startup{display:none}
+body:not([data-renderer=ready]) #hud,body:not([data-renderer=ready]) #capture{display:none}
+@media(max-width:600px){#mini{width:118px;top:8px;right:8px}#miniMap{width:110px;height:110px}.mapbar{flex-wrap:wrap}.mapbar span{order:4;flex-basis:100%}#credit{font-size:9px}}
+</style><style>
+#capture{top:auto;bottom:max(50px,7vh);transform:translateX(-50%);padding:10px 20px;border-radius:8px;border-color:#ffffff55;background:#12201ddb}
+#period-switch,.period-row{display:flex;align-items:center;gap:4px}
+#period-switch{pointer-events:auto;position:absolute;left:16px;top:16px;padding:4px;border:1px solid #ffffff42;border-radius:10px;background:#142020df;box-shadow:0 3px 14px #0002}
+[data-sun]{display:flex;align-items:center;gap:6px;padding:6px 11px;border:none;border-radius:6px;background:transparent;color:#f3f4ee;line-height:1.55}
+[data-sun][aria-pressed=true]{color:#1c2623;background:#f4dfb8;text-shadow:none}
+[data-sun=noon][aria-pressed=true]{background:#d8edff}
+[data-sun] svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.period-row{padding:4px 0}.period-row button:first-child{margin-left:auto}
+#period-switch kbd,.period-row kbd{margin:0 6px;color:#f2f3efcc;font:12px/17px system-ui;border:1px solid #ffffff45;padding:0 5px;border-radius:4px}
+#period-message{position:absolute;top:68px;left:16px;padding:6px 12px;color:#fff;background:#17211ed9;border-radius:6px;font-size:13px}
+@media(max-width:530px){#period-switch{top:8px;left:8px}#period-switch kbd,#period-switch svg{display:none}#period-switch button{padding:5px 9px}}
+</style></head>
 <body>
 <canvas id="c" aria-label="致远湖实时三维场景"></canvas>
 <div id="startup" role="status">正在加载致远湖…</div>
 <div id="hud">
+<div id="period-switch" role="group" aria-label="光照时段">
+<button data-sun="dawn" title="切换到晨光"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M6 21h12M6 17a6 6 0 0 1 12 0M12 7V3M5.5 9.5l-2-2m15 2 2-2"/></svg>晨光</button>
+<button data-sun="noon" title="切换到正午"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>正午</button>
+<kbd title="按 T 切换时段">T</kbd>
+</div><div id="period-message" role="status" hidden></div>
+
  <div id="crosshair" aria-hidden="true"></div>
  <button id="mini" title="J / M 地图"><canvas id="miniMap" aria-label="小地图"></canvas><span>J · 地图</span></button>
  <div id="state"></div>
 </div>
 <button id="capture" hidden>点击开始漫游</button><div id="notice" role="status"></div>
 <section id="pause" class="overlay" hidden><div class="menu"><h1>游戏菜单</h1><button data-resume>返回漫游</button><button id="pauseSettings">设置…</button><button id="pauseMap">地图…</button><button id="respawn">返回码头</button><small>WASD 移动 · 鼠标环顾 · E 设置 · J 地图</small></div></section>
-<section id="settings" class="overlay" hidden><div class="menu settings"><h1>设置</h1>
+<section id="settings" class="overlay" hidden><div class="menu settings"><h1>设置</h1><div class="period-row">光照时段 <button data-sun="dawn">晨光</button><button data-sun="noon">正午</button><kbd>T</kbd></div>
  <label>鼠标灵敏度 <output id="sensitivityValue"></output><input id="sensitivity" type="range" min=".25" max="2.5" step=".05"></label>
  <label>视野范围 <output id="fovValue"></output><input id="fov" type="range" min="50" max="90" step="1"></label>
  <label>飞行速度 <output id="flightSpeedValue"></output><input id="flightSpeed" type="range" min="3" max="35" step=".5"></label>
  <label>画面质量 <output id="qualityValue"></output><input id="quality" type="range" min=".65" max="1" step=".05"></label>
  <label class="check">视角摇晃 <input id="bob" type="checkbox"></label>
  <details><summary>模型来源</summary><p><a href="https://vinish.dev/free-3d-models/trees" target="_blank" rel="noopener">Weeping Willow · vinish.dev</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>。已简化网格、重新打包并烘焙树冠透光。</p></details>
- <details><summary>操作说明</summary><p>WASD 移动，Shift 切换走路/奔跑，双击 W 临时奔跑，Space 跳跃。双击 Space 切换飞行；飞行时 Space / Shift 升降、滚轮调速。步行滚轮变焦，飞行时按 Alt 加滚轮变焦。按住右键临时放大，中键复位。E 设置，J / M 地图，Esc 暂停，F1 隐藏 HUD，F2 截图。浏览器保留的快捷键可用双击 W 等方式替代。</p></details>
+ <details><summary>操作说明</summary><p>WASD 移动，Shift 切换走路/奔跑，双击 W 临时奔跑，Space 跳跃。双击 Space 切换飞行；飞行时 Space / Shift 升降、滚轮调速。步行滚轮变焦，飞行时按 Alt 加滚轮变焦。按住右键临时放大，中键复位。T 切换晨光与正午，E 设置，J / M 地图，Esc 暂停，F1 隐藏 HUD，F2 截图。浏览器保留的快捷键可用双击 W 等方式替代。</p></details>
  <button data-resume>完成</button>
 </div></section>
 <section id="map" class="overlay map" hidden><div class="mapbar"><strong>致远湖</strong><span id="mapLocation"></span><button id="centerMap">当前位置</button><button id="teleport" disabled>传送</button><button data-resume>返回</button></div><canvas id="worldMap"></canvas></section>
 <small id="status" hidden></small>
 <footer id="credit">岸线 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · 影像 Esri World Imagery · <a href="https://map.sjtu.edu.cn/">交大地图</a> · 材质 <a href="https://ambientcg.com/view?id=Plastic001">ambientCG</a> / <a href="https://polyhaven.com/">Poly Haven</a> · <a href="https://news.sjtu.edu.cn/hlxy/20180406/68587.html">岸景参考</a></footer>
-<script src="dist/scene.js"></script></body></html>
+<script src="dist/periods-bc62f17a4d84.js"></script></body></html>
